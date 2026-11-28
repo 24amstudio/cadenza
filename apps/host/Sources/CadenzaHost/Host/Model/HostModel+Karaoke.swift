@@ -15,12 +15,8 @@ extension HostModel {
         controlling = true
         Task { @MainActor in
             defer { controlling = false }
-            let frame = Frame(type: "command", commandId: UUID().uuidString, action: action)
             do {
-                let result = try await service.executeCommand(frame, actor: "host")
-                if result.outcome == "rejected" {
-                    showError("The Host did not apply the change", result.message ?? "Try again.")
-                }
+                try await service.executeHostCommand(action)
             } catch {
                 showError("The Host did not apply the change", error.localizedDescription)
             }

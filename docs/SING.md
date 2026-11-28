@@ -53,7 +53,8 @@ only the window's per-launch access token. Another client gets 403 there.
 
 The Host sets Sing and the karaoke output directly. Now Playing has Start Sing or
 Turn Off Sing with a vocal level, and Settings > Lyrics picks This Mac or Cast
-device. Both send the same commands as the Remote.
+device. Both run the operations behind the Remote's commands, without a command
+receipt, because the Host has no Remote to answer.
 
 ## MLX backend (quarantined)
 

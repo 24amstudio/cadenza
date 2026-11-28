@@ -50,7 +50,7 @@ extension HostService {
         "cast.transmit", "cast.presentation", "video.output", "lip_sync.offset", "lyrics.offset", "stage.approve",
     ]
 
-    private func applySetting(_ action: CommandAction) async throws {
+    func applySetting(_ action: CommandAction) async throws {
         switch action.kind {
         case "cast.transmit": try await transmitToCast(action)
         case "cast.presentation": try setCastPresentation(action)

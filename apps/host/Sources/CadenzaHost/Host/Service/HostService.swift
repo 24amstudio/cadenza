@@ -768,25 +768,7 @@ final class HostService {
         }
         try queue.journal.prepare(frame, actor: actor, plan: nil)
         do {
-            guard sing.capabilityAvailable else {
-                throw CadenzaError.failure(
-                    "sing_unavailable", "Sing is unavailable on this Host configuration.")
-            }
-            if action.kind == "sing.enable" { try sing.requireModelForSelectedBackend() }
-            if action.kind == "sing.enable",
-                sing.currentOccurrence != occurrence || sing.session.status == "failed"
-                    || sing.session.status == "unavailable"
-            {
-                await sing.prepare(for: occurrence)
-            }
-            switch action.kind {
-            case "sing.enable":
-                try await sing.enable(for: occurrence)
-                publishedState.setVideoOutputTarget(.hostDisplay)
-            case "sing.disable": try sing.disable(for: occurrence)
-            case "sing.mix": try sing.setVocalPercent(action.vocalPercent ?? -1, for: occurrence)
-            default: throw CadenzaError.failure("invalid_command", "Unknown Sing action.")
-            }
+            try await applySing(action, occurrence: occurrence)
             try queue.journal.dispatched(frame, actor: actor)
             let result = try queue.journal.result(frame, outcome: "applied")
             try queue.journal.finish(frame, actor: actor, result: result)

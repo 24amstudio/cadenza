@@ -96,6 +96,11 @@ entering a false ready state.
 The vocal stem is mixed back into the original signal according to the
 Remote's vocal percentage.
 
+MLX finds its Metal library in `mlx-swift_Cmlx.bundle`. `build.sh` copies that
+bundle into the app's `Contents/Resources`. Without it, the first Sing
+preparation fails inside MLX, and MLX exits the process with status 255 and no
+crash report. A Host that exits this way leaves the Remote disconnected.
+
 Development builds use the MLX backend, which loads its model when Sing is
 prepared rather than at launch. Production builds keep the deterministic
 stereo-center separator, because it is the only backend the production

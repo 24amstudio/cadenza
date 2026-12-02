@@ -50,6 +50,17 @@ fi
 cd "$host_root"
 /usr/bin/swift build -c release --arch arm64 -Xswiftc -warnings-as-errors
 binary_root="$(/usr/bin/swift build -c release --arch arm64 --show-bin-path)"
+mlx_bundle="$binary_root/mlx-swift_Cmlx.bundle"
+if [[ ! -f "$mlx_bundle/Contents/Resources/default.metallib" ]]; then
+  xcode_build_root="$host_root/.build/xcode-metal"
+  /usr/bin/xcodebuild -scheme CadenzaHost -configuration Release -destination 'platform=macOS,arch=arm64' \
+    -derivedDataPath "$xcode_build_root" -onlyUsePackageVersionsFromResolvedFile build
+  mlx_bundle="$xcode_build_root/Build/Products/Release/mlx-swift_Cmlx.bundle"
+fi
+[[ -f "$mlx_bundle/Contents/Resources/default.metallib" ]] || {
+  printf '%s\n' 'The MLX Metal shader bundle was not built; check the Xcode Metal toolchain.' >&2
+  exit 1
+}
 # The Sing model is never bundled. Production packages it as a separate release archive that Host downloads on request.
 rm -rf "$binary_root/CadenzaHost_CadenzaHost.bundle/Resources/SingModel"
 sing_archive=""
@@ -70,7 +81,7 @@ cp "$binary_root/CadenzaWatchdog" "$application/Contents/MacOS/CadenzaWatchdog"
 cp "$binary_root/CadenzaUpdater" "$application/Contents/MacOS/CadenzaUpdater"
 cp "$host_root/Resources/Info.plist" "$application/Contents/Info.plist"
 cp -R "$binary_root/CadenzaHost_CadenzaHost.bundle" "$application/Contents/Resources/"
-cp -R "$binary_root/mlx-swift_Cmlx.bundle" "$application/Contents/Resources/"
+cp -R "$mlx_bundle" "$application/Contents/Resources/"
 cp "$project_root/shared/release-config.json" "$application/Contents/Resources/release-config.json"
 cp "$project_root/shared/changelog.json" "$application/Contents/Resources/changelog.json"
 /usr/bin/plutil -replace CFBundleShortVersionString -string "$version" "$application/Contents/Info.plist"

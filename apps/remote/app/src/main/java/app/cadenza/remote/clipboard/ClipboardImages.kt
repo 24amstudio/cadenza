@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 
@@ -46,8 +47,7 @@ internal object ClipboardImages {
         val longest = max(bitmap.width, bitmap.height)
         if (longest <= MAX_EDGE_PIXELS) return bitmap
         val scale = MAX_EDGE_PIXELS.toFloat() / longest
-        return Bitmap.createScaledBitmap(
-            bitmap,
+        return bitmap.scale(
             (bitmap.width * scale).toInt().coerceAtLeast(1),
             (bitmap.height * scale).toInt().coerceAtLeast(1),
             true,

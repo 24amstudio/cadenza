@@ -1,7 +1,6 @@
 package app.cadenza.remote
 
 import android.content.ComponentName
-import android.graphics.Bitmap
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -15,7 +14,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -28,7 +26,6 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -96,7 +93,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -995,14 +991,8 @@ class RemoteUiTest {
         app.settings.write("active_host" to hostId)
     }
 
-    private fun capture(
-        name: String,
-        node: SemanticsNodeInteraction = compose.onRoot(),
-    ) {
+    private fun capture(name: String, node: SemanticsNodeInteraction = compose.onRoot()) {
         compose.waitForIdle()
-        val directory = File(requireNotNull(System.getProperty("cadenza.evidence.directory"))).apply { mkdirs() }
-        File(directory, "$name.png").outputStream().use {
-            check(node.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
-        }
+        captureEvidence(name, node)
     }
 }

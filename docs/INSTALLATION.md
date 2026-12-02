@@ -9,7 +9,7 @@ This repository contains source, not packaged application installers. Download a
 - Both devices must be able to reach each other on the local network. Merely sharing an internet connection does not establish LAN connectivity.
 - Music.app must be installed and signed in for Apple Music streaming. Your existing Apple Music subscription is used. Cadenza does not require paid Apple Developer membership.
 
-Cadenza Remote does not play audio. Music continues to play on the Cadenza Host and through its selected output or AirPlay device.
+Music.app plays the source audio on Cadenza Host. Supported routes can also send audio to a browser Remote, the TV stage, an Android TV receiver, or another selected output. Receiver and output behavior still needs verification on the target devices.
 
 ## Install Host
 
@@ -30,7 +30,7 @@ The Host must be running for Remote control. Music.app itself can continue playi
 3. Approve installation from that source if Android asks.
 4. Open **Cadenza Remote**.
 
-The app uses native Android APIs, Compose, Camera2, and Android Keystore. Core operation has no Google Play services dependency. Camera permission is optional: pairing details can be pasted instead.
+The app uses native Android APIs, Compose, Camera2, and Android Keystore. Core operation has no Google Play services dependency. Allow camera access to scan the Host's pairing QR code.
 
 Initial installation permission for your browser or Files app is separate from allowing future app updates from Cadenza Remote.
 

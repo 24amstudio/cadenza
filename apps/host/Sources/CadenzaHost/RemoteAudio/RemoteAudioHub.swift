@@ -145,7 +145,7 @@ final class RemoteAudioHub {
         stopStream()
         log?(
             .warning, "stream.degraded",
-            "The Wi-Fi link to the Remote could not keep up, so Cadenza stopped the stream and restored Music on the Mac."
+            "The Wi-Fi link to the Remote could not keep up, so Cadenza stopped the stream and restored Music on this host."
         )
         if var off = setup {
             off.enabled = false
@@ -248,7 +248,7 @@ final class RemoteAudioHub {
         sessions.removeValue(forKey: ObjectIdentifier(session))
         if session === streaming {
             stopStream()
-            log?(.info, "stream.stopped", "The Remote's audio socket closed, and Music returned to the Mac.")
+            log?(.info, "stream.stopped", "The Remote's audio socket closed, and Music returned to this host.")
         }
         reconcile()
     }

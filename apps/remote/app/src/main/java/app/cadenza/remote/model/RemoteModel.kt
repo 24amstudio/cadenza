@@ -9,6 +9,8 @@ import app.cadenza.remote.BuildConfig
 import app.cadenza.remote.CadenzaApplication
 import app.cadenza.remote.background.BackgroundSettings
 import app.cadenza.remote.background.BackgroundSettingsStore
+import app.cadenza.remote.clipboard.AndroidClipboardPort
+import app.cadenza.remote.clipboard.ClipboardSync
 import app.cadenza.remote.data.ARTWORK_DISK_BYTES
 import app.cadenza.remote.data.ArtworkDiskCache
 import app.cadenza.remote.data.ClockSync
@@ -75,6 +77,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -82,6 +85,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,6 +104,24 @@ class RemoteModel(
     internal val app = application as CadenzaApplication
 
     internal val preferences = app.settings
+
+    private val clipboardNoticeChannel = Channel<Unit>(Channel.CONFLATED)
+    val clipboardNotices: Flow<Unit> = clipboardNoticeChannel.receiveAsFlow()
+
+    internal val clipboardSync =
+        ClipboardSync(
+            port = AndroidClipboardPort(application),
+            now = { System.currentTimeMillis() },
+            newId = { UUID.randomUUID().toString() },
+            localDeviceId = { mutable.value.profile?.remoteId },
+            enabled = { mutable.value.clipboardSyncEnabled },
+            canShare = {
+                mutable.value.connected && transportMode != "ble" && "clipboard.sync" in mutable.value.capabilities
+            },
+            send = { clipboard -> connection?.send(Wire.frame("clipboard.sync").put("clipboard", clipboard)) },
+            onCopiedFromMac = { clipboardNoticeChannel.trySend(Unit) },
+            onLatest = { preview -> mutable.update { it.copy(latestClipboardPreview = preview) } },
+        )
 
     internal val energy =
         EnergyAssessor { settings ->
@@ -164,6 +186,7 @@ class RemoteModel(
     private var receiveJob: Job? = null
 
     internal var invitation: PairingInvitation? = null
+    internal var pendingPairing: PendingPairing? = null
 
     internal var pairingPin: String? = null
 
@@ -447,6 +470,7 @@ class RemoteModel(
                         songChangeNotifications = preferences.getString("song_change_notifications", "true") != "false",
                         tasteDigestOptIn = preferences.getString(TASTE_DIGEST_OPT_IN, "false") == "true",
                         volumeRockerControl = preferences.getString(VOLUME_ROCKER_CONTROL, "false") == "true",
+                        clipboardSyncEnabled = preferences.getString(CLIPBOARD_SYNC_ENABLED, "true") != "false",
                         lockScreenMotionArtwork = background.lockScreenMotionArtwork,
                         silentPlaybackKeepAlive = background.silentPlaybackKeepAlive,
                         theme = theme,
@@ -485,6 +509,7 @@ class RemoteModel(
 
     fun setForeground(visible: Boolean) {
         foreground = visible
+        clipboardSync.setForeground(visible)
         if (visible) networkMonitor.start() else networkMonitor.close()
         if (visible) bluetoothMonitor.start() else bluetoothMonitor.close()
         if (visible) startDiscovery()

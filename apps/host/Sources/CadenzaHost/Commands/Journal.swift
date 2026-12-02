@@ -125,6 +125,25 @@ final class CommandJournal {
         }
     }
 
+    func recoverDispatchedIntents() throws {
+        let dispatchedWithoutReceipt = try store.database.query(
+            """
+            SELECT i.* FROM command_intents i LEFT JOIN command_receipts r
+              ON i.remote_id=r.remote_id AND i.command_id=r.command_id
+            WHERE i.phase='dispatched' AND r.command_id IS NULL
+            """)
+        for intent in dispatchedWithoutReceipt {
+            guard let actor = intent["remote_id"]?.string, let text = intent["command_json"]?.string else { continue }
+            let command = try Wire.decode(Frame.self, from: Data(text.utf8))
+            let recovered = try result(
+                command, outcome: "unconfirmed", code: "outcome_unknown",
+                message:
+                    "Host restarted before confirming this action. Its original outcome remains unknown while Cadenza checks Music's current state."
+            )
+            try finish(command, actor: actor, result: recovered)
+        }
+    }
+
     func reconcileQueue(assignments: Set<String>) throws {
         let intents = try store.database.query(
             """
@@ -141,7 +160,8 @@ final class CommandJournal {
             let command = try Wire.decode(Frame.self, from: Data(text.utf8))
             let entry = try store.entry(entryId)
             let confirmed =
-                command.action?.kind == "queue.enqueue" && assignments.contains(entryId)
+                ["queue.enqueue", "queue.play_next"].contains(command.action?.kind ?? "")
+                && assignments.contains(entryId)
                 || command.action?.kind == "queue.play_now" && entry?["state"]?.string == "current"
             if confirmed {
                 try finish(command, actor: actor, result: result(command, outcome: "applied"))

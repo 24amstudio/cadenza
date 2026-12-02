@@ -19,7 +19,9 @@ extension HostService {
         queue.publish()
     }
 
-    func applySing(_ action: CommandAction, occurrence: String) async throws {
+    func applySing(
+        _ action: CommandAction, occurrence: String, beforeEffect: () throws -> Void = {}
+    ) async throws {
         guard sing.capabilityAvailable else {
             throw CadenzaError.failure("sing_unavailable", "Sing is unavailable on this Host configuration.")
         }
@@ -30,13 +32,17 @@ extension HostService {
         {
             await sing.prepare(for: occurrence)
         }
+        guard ["sing.enable", "sing.disable", "sing.mix"].contains(action.kind) else {
+            throw CadenzaError.failure("invalid_command", "Unknown Sing action.")
+        }
+        try beforeEffect()
         switch action.kind {
         case "sing.enable":
             try await sing.enable(for: occurrence)
             publishedState.setVideoOutputTarget(.hostDisplay)
         case "sing.disable": try sing.disable(for: occurrence)
         case "sing.mix": try sing.setVocalPercent(action.vocalPercent ?? -1, for: occurrence)
-        default: throw CadenzaError.failure("invalid_command", "Unknown Sing action.")
+        default: break
         }
     }
 }

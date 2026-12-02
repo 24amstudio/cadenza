@@ -23,7 +23,7 @@ function send(
   <div class="shared-link" role="dialog" aria-labelledby="shared-song-title">
     <h2 id="shared-song-title">Shared song</h2>
     <p>
-      Cadenza Host will find this song in Apple Music and send it to your Mac.
+      Cadenza Host will find this song in Apple Music and send it to your host.
     </p>
     <div class="shared-actions">
       <button

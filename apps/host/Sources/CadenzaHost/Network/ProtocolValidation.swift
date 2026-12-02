@@ -45,13 +45,15 @@ enum ProtocolValidation {
         if frame.type == "command" {
             try validateCommand(frame, raw: data)
         } else if ![
-            "pair", "hello", "clock", "search", "search.suggest", "browse.get", "song.prepare", "video.play",
+            "pair", "pair.confirm", "hello", "auth.start", "auth.proof", "clock", "search", "search.suggest",
+            "browse.get", "song.prepare",
+            "video.play",
             "operation.cancel",
             "lyrics.get",
             "analytics.ack",
             "state.get", "command.status", "remote.configure", "log.report", "artwork.get", "artwork.cancel",
             "motion.get", "artist.motion.get",
-            "transport.configure", "session.status", "host.update",
+            "transport.configure", "session.status", "host.update", "clipboard.sync", "wifi.share",
             "recommendation.passport", "recommendation.query", "recommendation.feedback", "recommendation.plan",
             "recommendation.shadow_observation",
         ].contains(frame.type) {
@@ -70,7 +72,9 @@ enum ProtocolValidation {
 
     private static func validateSession(_ type: String, object: [String: Any]) throws {
         let required: [String: Set<String>] = [
-            "pair": ["pair"], "hello": ["auth"], "clock": ["clock"],
+            "pair": ["pair"], "pair.confirm": ["pair_confirm"], "hello": ["auth"],
+            "auth.start": ["request_id", "auth_start"], "auth.proof": ["request_id", "auth_proof"],
+            "clock": ["clock"],
             "search": ["request_id", "query", "scope"], "search.suggest": ["request_id", "query"],
             "browse.get": ["request_id", "browse"],
             "song.prepare": ["request_id", "song"],
@@ -91,6 +95,8 @@ enum ProtocolValidation {
             "artist.motion.get": ["request_id", "artist_name"],
             "video.play": ["request_id", "song"],
             "host.update": ["update_action", "request_id"],
+            "clipboard.sync": ["clipboard"],
+            "wifi.share": ["wifi_share"],
         ]
         guard let fields = required[type] else { throw invalid("Unknown message type.") }
         let keys = Set(object.keys)
@@ -109,7 +115,34 @@ enum ProtocolValidation {
         if type == "pair" {
             try nested(
                 object["pair"], fields: ["name"],
-                optional: ["secret", "pin", "heartbeat", "remote_version"])
+                optional: ["secret", "pin", "heartbeat", "remote_version", "key_exchange"])
+        }
+        if type == "pair.confirm" {
+            try nested(object["pair_confirm"], fields: ["confirmation"])
+        }
+        if type == "auth.start" {
+            try nested(object["auth_start"], fields: ["remote_id"])
+        }
+        if type == "auth.proof" {
+            try nested(object["auth_proof"], fields: ["remote_id", "last_credit_sequence", "proof"])
+            guard let auth = object["auth_proof"] as? [String: Any],
+                let remoteId = auth["remote_id"] as? String, Wire.isIdentifier(remoteId),
+                let proofText = auth["proof"] as? String,
+                let proof = Data(base64Encoded: proofText), proof.count == 32
+            else { throw invalid("Invalid authentication proof.") }
+            try counter(auth["last_credit_sequence"])
+        }
+        if type == "clipboard.sync" {
+            try nested(
+                object["clipboard"],
+                fields: [
+                    "clip_id", "origin_device_id", "sha256", "mime_type", "encoding", "payload", "timestamp_ms",
+                ])
+        }
+        if type == "wifi.share" {
+            try nested(
+                object["wifi_share"],
+                fields: ["ssid", "bssid", "security_type", "sealed_passphrase", "is_hotspot"])
         }
         if type == "log.report" {
             // A batch is the normal form. The single-entry fields remain accepted for Remotes that predate batching.
@@ -222,6 +255,14 @@ enum ProtocolValidation {
             {
                 throw invalid("Invalid pairing PIN.")
             }
+            if pair["pin"] != nil, pair["key_exchange"] == nil {
+                throw invalid("Bluetooth PIN pairing requires a secure key exchange.")
+            }
+        }
+        if let start = object["auth_start"] as? [String: Any],
+            let remoteId = start["remote_id"] as? String, !Wire.isIdentifier(remoteId)
+        {
+            throw invalid("Invalid authentication identity.")
         }
         if let clock = object["clock"] as? [String: Any] { try counter(clock["sent_at_remote_ms"]) }
         if type == "analytics.ack" { try counter(object["sequence"]) }

@@ -47,4 +47,5 @@ class BleConnection(
 }
 
 // Frames the Host must answer quickly, so they go ahead of queued bulk and state frames on Bluetooth.
-private val URGENT_FRAME_TYPES = setOf("hello", "pair", "clock", "command", "command.status", "operation.cancel")
+private val URGENT_FRAME_TYPES =
+    setOf("hello", "pair", "auth.start", "auth.proof", "clock", "command", "command.status", "operation.cancel")

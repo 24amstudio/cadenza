@@ -1,7 +1,6 @@
 package app.cadenza.remote
 
 import android.content.ComponentName
-import android.graphics.Bitmap
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -15,20 +14,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -65,6 +61,7 @@ import app.cadenza.remote.data.LyricDocument
 import app.cadenza.remote.data.LyricLine
 import app.cadenza.remote.data.SingSession
 import app.cadenza.remote.data.Song
+import app.cadenza.remote.model.CLIPBOARD_SYNC_ENABLED
 import app.cadenza.remote.model.DebugLogEntry
 import app.cadenza.remote.model.RemoteModel
 import app.cadenza.remote.model.RemoteState
@@ -95,7 +92,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -137,7 +133,7 @@ class RemoteUiTest {
         }
         compose.onNodeWithContentDescription("Reconnecting to Test Cadenza Host").assertIsDisplayed()
         compose.onAllNodesWithText("Connecting to Test Cadenza Host").assertCountEquals(0)
-        capture("connection-reconnecting")
+        captureEvidence(compose, "connection-reconnecting")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -162,7 +158,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Connection failed").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Copy").performClick()
         compose.onNodeWithText("Copied").assertIsDisplayed()
-        capture("debug-tablet")
+        captureEvidence(compose, "debug-tablet")
     }
 
     @Before
@@ -216,13 +212,13 @@ class RemoteUiTest {
             "The complete build label must fit on screen",
             label.left >= screen.left && label.right <= screen.right && label.bottom <= screen.bottom,
         )
-        capture(evidence)
+        captureEvidence(compose, evidence)
     }
 
     @Test
     fun pairingOffersBluetoothPinAndQrFallback() {
         openApp()
-        capture("pairing-tablet")
+        captureEvidence(compose, "pairing-tablet")
         compose.onNodeWithText("Pair over Bluetooth", substring = false).assertIsDisplayed()
         compose.onNodeWithText("Use pairing QR instead", substring = false).assertIsDisplayed()
         compose.onAllNodesWithText("Pairing details").assertCountEquals(0)
@@ -242,7 +238,7 @@ class RemoteUiTest {
                 ?.queue
                 ?.map { it.id }
         compose.onAllNodesWithText("Sing along").assertCountEquals(0)
-        navigate("Home")
+        navigate("Music")
         compose.onRoot().performKeyInput { pressKey(Key.Tab) }
         compose.onNodeWithContentDescription("Lyrics").performSemanticsAction(SemanticsActions.RequestFocus)
         compose
@@ -264,7 +260,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Second request").performClick()
         compose.onNodeWithText("Requested by Living room").assertIsDisplayed()
         compose.onNodeWithText("Remove").assertIsNotEnabled()
-        capture("queue-tablet")
+        captureEvidence(compose, "queue-tablet")
         assertEquals(
             queueBefore,
             model.state.value.snapshot
@@ -284,7 +280,7 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
         compose.onNodeWithContentDescription("Resume in Cadenza Host").assertIsDisplayed()
         compose.onAllNodesWithContentDescription("Queue").assertCountEquals(0)
-        capture("integrated-lyrics-phone")
+        captureEvidence(compose, "integrated-lyrics-phone")
         compose.onNodeWithText("Lyrics").performClick()
         compose.onNodeWithText("Lyrics").assertIsNotSelected()
     }
@@ -299,7 +295,7 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
         compose.onNodeWithContentDescription("Resume in Cadenza Host").assertIsDisplayed()
         compose.onNodeWithText("Current song").assertIsDisplayed()
-        capture("now-playing-phone-portrait")
+        captureEvidence(compose, "now-playing-phone-portrait")
     }
 
     @Test
@@ -356,6 +352,7 @@ class RemoteUiTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent { CadenzaApp(model, installUpdate = {}) }
         compose.waitUntil(5_000) { model.state.value.loaded }
+        navigate("Music")
         compose.onNodeWithText("Lyrics").performClick()
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("Lyrics").assertIsSelected()
@@ -373,7 +370,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Requested by Living room").assertIsDisplayed()
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
         compose.onNodeWithContentDescription("Resume in Cadenza Host").assertIsDisplayed()
-        capture("integrated-lyrics-large-text")
+        captureEvidence(compose, "integrated-lyrics-large-text")
     }
 
     @Test
@@ -381,9 +378,10 @@ class RemoteUiTest {
     fun lyricsModeUsesDarkSystemTheme() {
         seedProfile()
         openApp()
-        compose.onNodeWithContentDescription("Lyrics").performClick()
+        compose.onNodeWithContentDescription("Lyrics").performScrollTo().performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Synchronization paused.").assertIsDisplayed()
-        capture("integrated-lyrics-tablet-dark")
+        captureEvidence(compose, "integrated-lyrics-tablet-dark")
     }
 
     @Test
@@ -392,14 +390,14 @@ class RemoteUiTest {
         val song = Song("catalog", "9876", "Offline favorite", "Synthetic artist", "Album", 180_000)
         app.library.setFavorite(song, true)
         openApp()
-        compose.onNodeWithText("Library").assertIsDisplayed()
+        compose.onNode(hasText("Library") and !isSelectable()).assertIsDisplayed()
         compose.onAllNodesWithText("Now playing").assertCountEquals(1)
         compose.onNodeWithText("Favorites · 1").performClick()
         compose.onNodeWithText("Offline favorite").performClick()
         compose.onNodeWithText("Add to queue").assertIsNotEnabled()
         compose.onNodeWithText("Play next").assertIsNotEnabled()
         compose.onNodeWithText("Play now").assertIsNotEnabled()
-        capture("favorites-tablet")
+        captureEvidence(compose, "favorites-tablet")
         compose.onNodeWithContentDescription("Remove from Favorites").performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("This song is no longer in the queue or Favorites.").fetchSemanticsNodes().size == 1
@@ -426,18 +424,18 @@ class RemoteUiTest {
         compose.onNodeWithText("Favorites · 1").performClick()
         compose.onNodeWithText("Offline favorite").performClick()
         compose.onNodeWithContentDescription("Remove from Favorites").assertIsDisplayed()
-        navigate("Settings")
-        navigate("Home")
+        navigate("Devices & Settings")
+        navigate("Music")
         compose.onNodeWithContentDescription("Remove from Favorites").assertIsDisplayed()
-        capture("favorites-phone")
+        captureEvidence(compose, "favorites-phone")
     }
 
     @Test
     fun nameAndThemePreferencesPersistAndUseVisibleFeedback() {
         seedProfile()
         openApp()
-        navigate("Settings")
-        capture("settings-revamp-tablet")
+        navigate("Devices & Settings")
+        captureEvidence(compose, "settings-revamp-tablet")
         compose.onNodeWithText("Remote name").performTextReplacement("Bedroom tablet")
         compose.onNodeWithText("Dark", substring = false).performClick()
         compose.onNodeWithText("Save preferences").performScrollTo().performClick()
@@ -450,11 +448,11 @@ class RemoteUiTest {
         try {
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Changelog").fetchSemanticsNodes().size == 1 }
         } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
-            capture("settings-changelog-timeout")
+            captureEvidence(compose, "settings-changelog-timeout")
             throw AssertionError("Changelog outcome: ${model.state.value.changelog}; prompt: ${model.state.value.prompt}", error)
         }
         compose.onNodeWithText("Changelog").assertIsDisplayed()
-        capture("changelog", compose.onNode(isDialog()))
+        captureEvidence(compose, "changelog", compose.onNode(isDialog()))
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Compare published changes").performScrollTo().performClick()
         compose.waitUntil(5_000) { model.state.value.changelog != null || model.state.value.prompt != null }
@@ -466,12 +464,26 @@ class RemoteUiTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun clipboardSyncCanBeSwitchedOffFromSettings() {
+        seedProfile()
+        openApp()
+        navigate("Devices & Settings")
+        compose.onNodeWithContentDescription("Share clipboard with", substring = true).performScrollTo()
+        captureEvidence(compose, "clipboard-sync-phone-on")
+        compose.onNodeWithContentDescription("Share clipboard with", substring = true).performClick()
+        compose.waitUntil(5_000) { !model.state.value.clipboardSyncEnabled }
+        compose.waitUntil(5_000) { app.settings.getString(CLIPBOARD_SYNC_ENABLED, null) == "false" }
+        captureEvidence(compose, "clipboard-sync-phone-off")
+    }
+
+    @Test
     @Config(qualifiers = "w320dp-h800dp-mdpi")
     fun narrowPhoneCanNavigateAndDisplayEmptyQueue() {
         seedProfile(emptyQueue = true)
         openApp()
         compose.onNodeWithText("Queue and Favorites").performClick()
-        capture("queue-phone")
+        captureEvidence(compose, "queue-phone")
         compose.onNodeWithText("Your queue is clear").assertIsDisplayed()
     }
 
@@ -481,7 +493,7 @@ class RemoteUiTest {
         seedProfile()
         openApp()
         compose.onNodeWithText("Requested by Living room").assertIsDisplayed()
-        capture("playing-tablet-dark")
+        captureEvidence(compose, "playing-tablet-dark")
     }
 
     @Test
@@ -499,7 +511,7 @@ class RemoteUiTest {
             model.setForeground(false)
             model.mutable.update { it.copy(connected = false, lastStateAt = 0) }
         }
-        capture("now-playing-ipad")
+        captureEvidence(compose, "now-playing-ipad")
         compose.onAllNodesWithText("Current song").assertCountEquals(2)
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
         compose.onAllNodesWithText("Lossless").assertCountEquals(0)
@@ -509,28 +521,30 @@ class RemoteUiTest {
     @Config(qualifiers = "w320dp-h960dp-mdpi")
     fun pairingReflowsWithDoubleSizeText() {
         openApp(fontScale = 2f)
-        capture("pairing-phone-large-text")
+        captureEvidence(compose, "pairing-phone-large-text")
         compose.onNodeWithText("Pair with Cadenza Host").assertIsDisplayed()
         compose
             .onNodeWithText("Use pairing QR instead", substring = false)
             .performScrollTo()
             .assertIsDisplayed()
-        capture("pairing-phone-large-text-bottom")
+        captureEvidence(compose, "pairing-phone-large-text-bottom")
     }
 
     @Test
     fun searchKeepsEnteredTextAndSourceWhenReturningFromSettings() {
         seedProfile()
         openApp()
+        navigate("Music")
         navigate("Search")
         compose.onNodeWithText("Song, artist, or album").performTextInput("A saved search")
         compose.onNodeWithText("Host library").performClick()
-        navigate("Settings")
+        navigate("Devices & Settings")
         compose.onNodeWithText("Change this setting in Cadenza Host.").performScrollTo().assertIsDisplayed()
+        navigate("Music")
         navigate("Search")
         compose.onNodeWithText("A saved search").assertIsDisplayed()
         compose.onNodeWithText("Host library").assertIsSelected()
-        capture("search-tablet")
+        captureEvidence(compose, "search-tablet")
     }
 
     @Test
@@ -557,10 +571,11 @@ class RemoteUiTest {
                     correctedResults = listOf(corrected),
                 )
         }
+        navigate("Music")
         navigate("Search")
         compose.onNodeWithText("Also showing songs for \"${corrected.title}\"").assertIsDisplayed()
         compose.onNodeWithText("Best match").assertIsDisplayed()
-        capture("search-corrected-tablet")
+        captureEvidence(compose, "search-corrected-tablet")
     }
 
     private fun showRankedSearch(evidence: String) {
@@ -576,12 +591,13 @@ class RemoteUiTest {
                     recentSearches = listOf("akad payung"),
                 )
         }
+        navigate("Music")
         navigate("Search")
         compose.onNodeWithText("Song, artist, or album").performTextInput("akad")
         compose.onNodeWithText("Recent search").assertIsDisplayed()
         compose.onNodeWithText("Akad · Payung Teduh").assertIsDisplayed()
         compose.onNodeWithText("Best match").assertIsDisplayed()
-        capture(evidence)
+        captureEvidence(compose, evidence)
     }
 
     @Test
@@ -601,7 +617,8 @@ class RemoteUiTest {
             )
         }
         openApp()
-        navigate("Analytics")
+        navigate("Music")
+        navigate("Library")
         // Waiting on rendered semantics also drains main-looper continuations after SQLite IO.
         compose.waitUntil(5_000) { compose.onAllNodesWithText("My Cadenza History").fetchSemanticsNodes().size == 1 }
         assertEquals(1, model.state.value.statistics.size)
@@ -610,7 +627,7 @@ class RemoteUiTest {
             get(0).assertIsDisplayed()
             get(1).assertIsDisplayed()
         }
-        capture("analytics-tablet")
+        captureEvidence(compose, "analytics-tablet")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -645,7 +662,7 @@ class RemoteUiTest {
         compose.onAllNodesWithText("Timed by", substring = true).assertCountEquals(0)
         compose.onNodeWithText("I sing with you").assertIsNotSelected()
         compose.onNodeWithText("The night awakens").assertIsNotSelected()
-        capture("lyrics-tablet")
+        captureEvidence(compose, "lyrics-tablet")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -690,17 +707,17 @@ class RemoteUiTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(120)
         compose.onNodeWithText("Tak terasa gelap pun jatuh").assertIsDisplayed()
-        capture("lyrics-translation-arrival-120ms")
+        captureEvidence(compose, "lyrics-translation-arrival-120ms")
         compose.mainClock.advanceTimeBy(240)
         compose.onNodeWithText("Tak terasa gelap pun jatuh").assertIsDisplayed()
-        capture("lyrics-translation-arrival-360ms")
+        captureEvidence(compose, "lyrics-translation-arrival-360ms")
         compose.mainClock.autoAdvance = true
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("It is hard to believe that darkness has fallen").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("It is hard to believe that darkness has fallen").assertIsDisplayed()
         compose.onNodeWithText("Tak terasa gelap pun jatuh").assertIsDisplayed()
-        capture("lyrics-translation-arrived")
+        captureEvidence(compose, "lyrics-translation-arrived")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -739,7 +756,7 @@ class RemoteUiTest {
         compose.onAllNodesWithText("A little further to the other side").assertCountEquals(0)
         compose.onNodeWithContentDescription("Lyrics").performClick()
         assertTrue(lyricsOpened)
-        capture("now-playing-tablet-separate-lyrics")
+        captureEvidence(compose, "now-playing-tablet-separate-lyrics")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -774,7 +791,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Queue and Favorites").performClick()
         compose.onNodeWithText("Android Remote · Wait ≈ 2:30").assertIsDisplayed()
         compose.onNodeWithText("2 requests • 7:30 total").assertIsDisplayed()
-        capture("queue-phone-large-text")
+        captureEvidence(compose, "queue-phone-large-text")
     }
 
     @Test
@@ -823,11 +840,11 @@ class RemoteUiTest {
         seedProfile(playing = true)
         openApp()
         assertTrue(viewsKeepingScreenOn().isNotEmpty())
-        navigate("Settings")
+        navigate("Devices & Settings")
         assertEquals(0, compose.onAllNodes(hasContentDescription("Music volume")).fetchSemanticsNodes().size)
         assertEquals(emptyList<String>(), viewsKeepingScreenOn())
-        navigate("Home")
-        compose.onNodeWithContentDescription("Lyrics").performClick()
+        navigate("Music")
+        compose.onNodeWithContentDescription("Lyrics").performScrollTo().performClick()
         assertTrue(viewsKeepingScreenOn().isNotEmpty())
         // The outgoing surface finishes its exit animation after Lyrics has claimed the window.
         compose.mainClock.advanceTimeBy(1_000)
@@ -894,7 +911,7 @@ class RemoteUiTest {
         assertTrue("the song data sits above the lyrics", title.bottom <= lyric.top)
         assertTrue("the playback controls sit below the lyrics", lyric.bottom <= pause.top)
         assertTrue("the lyrics stay full width, not beside the song", lyric.left < root.width * 0.5f)
-        capture("lyrics-portrait-tablet")
+        captureEvidence(compose, "lyrics-portrait-tablet")
     }
 
     @Test
@@ -923,6 +940,7 @@ class RemoteUiTest {
     private fun openApp(
         fontScale: Float = 1f,
         keyboard: Boolean = false,
+        hub: Boolean = false,
     ) {
         createModel()
         compose.setContent {
@@ -936,6 +954,10 @@ class RemoteUiTest {
         }
         compose.waitUntil(5_000) { model.state.value.loaded }
         compose.waitForIdle()
+        if (!hub && model.state.value.profile != null) {
+            navigate("Music")
+            compose.waitForIdle()
+        }
     }
 
     private fun createModel() {
@@ -966,16 +988,5 @@ class RemoteUiTest {
         app.database.saveProfile(profile)
         app.database.saveState(hostId, syntheticHostSnapshot(hostId, remoteId, emptyQueue, playing, sing))
         app.settings.write("active_host" to hostId)
-    }
-
-    private fun capture(
-        name: String,
-        node: SemanticsNodeInteraction = compose.onRoot(),
-    ) {
-        compose.waitForIdle()
-        val directory = File(requireNotNull(System.getProperty("cadenza.evidence.directory"))).apply { mkdirs() }
-        File(directory, "$name.png").outputStream().use {
-            check(node.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
-        }
     }
 }

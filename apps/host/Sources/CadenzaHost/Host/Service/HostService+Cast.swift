@@ -3,22 +3,30 @@ import Foundation
 extension HostService {
     /// Commands other than Sing. Cast and karaoke settings are handled here, and every other command goes to the queue.
     func executeOtherCommand(_ frame: Frame, actor: String) async throws -> Frame {
+        DarkWakePromotion.shared.promoteForPlayback(kind: frame.action?.kind)
         guard let action = frame.action, Self.settingKinds.contains(action.kind) else {
             return try await queue.execute(frame, actor: actor)
         }
         if let previous = try queue.journal.previous(frame, actor: actor) { return previous }
         try queue.journal.prepare(frame, actor: actor, plan: nil)
+        var dispatched = false
         do {
-            try await applySetting(action)
             try queue.journal.dispatched(frame, actor: actor)
+            dispatched = true
+            try await applySetting(action)
             let result = try queue.journal.result(frame, outcome: "applied")
             try queue.journal.finish(frame, actor: actor, result: result)
             queue.publish()
             return result
         } catch {
             let code = (error as? CadenzaError)?.code ?? "cast_unavailable"
+            let failure = CommandFailure(dispatched: dispatched && code != "invalid_command", code: code)
             let result = try queue.journal.result(
-                frame, outcome: "rejected", code: code, message: error.localizedDescription)
+                frame, outcome: failure.outcome, code: failure.code,
+                message: dispatched && failure.outcome == "unconfirmed"
+                    ? "Host may have applied this action. Check its original outcome before retrying. "
+                        + error.localizedDescription : error.localizedDescription
+            )
             try queue.journal.finish(frame, actor: actor, result: result)
             queue.publish()
             return result
@@ -173,7 +181,7 @@ extension HostService {
 
     private func setVideoOutput(_ action: CommandAction) throws {
         guard let raw = action.videoOutput, let target = VideoOutputTarget(rawValue: raw) else {
-            throw CadenzaError.failure("invalid_command", "Choose the Mac or a Cast device for the lyrics.")
+            throw CadenzaError.failure("invalid_command", "Choose the host or a Cast device for the lyrics.")
         }
         publishedState.setVideoOutputTarget(target)
     }

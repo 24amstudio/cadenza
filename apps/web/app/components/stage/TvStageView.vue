@@ -347,7 +347,7 @@ onBeforeUnmount(() => {
       />
       <p class="pin" aria-label="Pairing PIN">{{ state.pin }}</p>
       <p class="hint">
-        Approve it in Cadenza on your Mac, or from a paired Cadenza Remote, and
+        Approve it in Cadenza on your host, or from a paired Cadenza Remote, and
         enter this code.
         <span v-if="pinSeconds !== null"
           >The code expires in {{ pinSeconds }} s.</span
@@ -370,8 +370,8 @@ onBeforeUnmount(() => {
       <p class="hint">
         {{
           state.phase === 'offline'
-            ? 'This TV reconnects automatically when the Mac is back on the network.'
-            : 'Play something on your Mac to start.'
+            ? 'This TV reconnects automatically when the host is back on the network.'
+            : 'Play something on your host to start.'
         }}
       </p>
     </section>

@@ -1,19 +1,23 @@
 # Cadenza
 
-Control Apple Music from Android devices on the same local network. Music.app on the Cadenza Host remains the audio player.
+Cadenza connects a macOS Host with Android and browser Remotes for shared music control, synchronized lyrics, local clipboard sharing, and listening on supported TV and audio outputs. Music.app on the Host remains the source of Apple Music playback.
 
 | Component          | Purpose                                                                                 | Native stack                                                            |
 | ------------------ | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | **Cadenza Host**   | macOS companion, pairing, shared queue, Music.app control, and lyric distribution       | Swift, SwiftUI, AppKit where needed, and SQLite                         |
 | **Cadenza Remote** | Android interface, attributed requests, synchronized sing along, and personal analytics | Kotlin, Jetpack Compose with Material 3 Expressive, and platform SQLite |
+| **Web Remote**     | Browser control, local favorites, and Wi-Fi audio output                                | Nuxt and TypeScript, served by Host                                     |
+| **TV stage**       | Artwork, lyrics, and audio on supported TV receivers                                    | Browser stage or Android TV receiver                                    |
 
-Cadenza supports a macOS Cadenza Host and Android Cadenza Remote without paid Apple Developer membership or a dependency on Google Play services. Music.app remains the audio player; Remote controls playback over the local network.
+Cadenza also serves a browser Remote and TV stage from the Host. It does not require paid Apple Developer membership or Google Play services. Features that use live Music, clipboard sharing, TV receivers, and audio outputs still need the target-device checks recorded in [validation](docs/agents/VALIDATION.md).
 
 ## Install, set up, and use
 
 - [Installation](docs/INSTALLATION.md) — requirements, Host app, and Huawei APK installation.
-- [Setup](docs/SETUP.md) — Music permissions, LAN address, storefront, pairing A/B, lyrics, and English translation.
+- [Setup](docs/SETUP.md) — Music permissions, LAN address, storefront, pairing, lyrics, and English translation.
 - [Usage](docs/USAGE.md) — search, queue, protected controls, synchronized lyrics, analytics, and updates.
+- [Cast and TV](docs/CAST.md) — supported receiver and output routes.
+- [Sing](docs/SING.md) — vocal separation and the Host model.
 - [Building](docs/BUILDING.md) — native toolchains, strict checks, H:/Dev storage, and signed artifacts.
 - [Troubleshooting](docs/TROUBLESHOOTING.md).
 
@@ -59,6 +63,14 @@ Portable checks include strict development-script analysis, lint with warnings t
 - Use native interfaces, a small dependency set, automatically maintained SQLite databases, and updates sourced from GitHub Releases.
 
 The strict interpretation that every operation must successfully finish within one second remains a platform feasibility limit. Native queue control, lyric cache access, AutoMix state, live quality indicators, and updates all need proof on the target devices before their support can be claimed.
+
+## Version 0.5.0 status
+
+Built and checked locally. Clipboard sync has not run between a real Mac and phone, and [docs/agents/VALIDATION.md](docs/agents/VALIDATION.md) records what each check covers and what the rest of the 0.5.0 PRD still needs.
+
+- Text copied on the Mac reaches an open Android Remote over the local Wi-Fi network, and text copied on the Remote reaches the Mac's clipboard. Password-manager items on the Mac and sensitive clips on Android are not sent.
+- Android lets an app write the clipboard only in the foreground, so text received while the Remote is closed is copied when you open it.
+- Pairing and Wi-Fi sharing have implementation work in progress. Bluetooth clipboard and the first-time Wi-Fi sharing journey are not complete. Device verification remains outstanding.
 
 ## Version 0.4.5 status
 

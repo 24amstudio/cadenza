@@ -5,4 +5,6 @@
     <string name="update_ready">Cadenza update ready</string>
     <string name="update_confirm">Tap to continue installation.</string>
     <string name="tv_stage_label">Cadenza TV</string>
+    <string name="clipboard_copied_from_host">Copied from %1$s</string>
+    <string name="sync_clip_tile">Sync Clip</string>
 </resources>

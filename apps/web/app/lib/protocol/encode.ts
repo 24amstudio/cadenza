@@ -33,6 +33,7 @@ export function encodePair(
   proof: PairingProof,
   name: string,
   remoteVersion: string,
+  keyExchange?: string,
 ): string {
   const credential =
     'pin' in proof ? { pin: proof.pin } : { secret: proof.secret };
@@ -45,6 +46,7 @@ export function encodePair(
       name,
       remote_version: remoteVersion,
       heartbeat: true,
+      key_exchange: keyExchange,
     },
   });
 }
@@ -430,4 +432,12 @@ function encodeMetadata(song: SongIdentity, details: SongDetails) {
     album: details.album,
     duration_ms: details.durationMs,
   };
+}
+
+export function encodePairConfirm(confirmation: string): string {
+  return JSON.stringify({
+    version: 1,
+    type: 'pair.confirm',
+    pair_confirm: { confirmation },
+  });
 }

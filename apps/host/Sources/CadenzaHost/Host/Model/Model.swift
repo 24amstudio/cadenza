@@ -16,6 +16,7 @@ final class HostModel {
     var prompt: HostPrompt?
     var toast: String?
     var invitation: PairingInvitation?
+    var pairingCode: String?
     var updateBusy = false
     var updateProgress: Double = 0
     var stagedVersion: String?
@@ -85,6 +86,7 @@ final class HostModel {
                 .info, category: "host.health", action: "budget.changed", "Host operating budget is now \(next)",
                 metadata: ["budget": String(describing: next)])
         }
+        energy.onThermalChange = { [weak self] _ in self?.service?.broadcastHostStatus() }
         energy.start()
         AudioOutputs.startObserving { [weak self] in self?.service?.queue.publish() }
         service?.stop()
@@ -125,6 +127,7 @@ final class HostModel {
                     ?? HostUpdateReply(state: "unavailable", version: nil, message: "Host updates are not available.")
             }
             service.onDevicesChanged = { [weak self] in self?.refreshDevices() }
+            service.onPairingCode = { [weak self] code in self?.pairingCode = code }
             service.onIssue = { [weak self] value in
                 guard let self else { return }
                 self.running = self.service?.network.ready ?? false
@@ -188,6 +191,7 @@ final class HostModel {
     func closePairing() {
         service?.endInvitation()
         invitation = nil
+        pairingCode = nil
     }
 
     func revoke(_ remote: PairedRemote) {

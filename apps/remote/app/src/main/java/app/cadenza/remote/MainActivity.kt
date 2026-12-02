@@ -7,14 +7,19 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.cadenza.remote.R
+import app.cadenza.remote.clipboard.ClipboardSyncTile
 import app.cadenza.remote.data.SongIdentity
 import app.cadenza.remote.debugmode.handleDebugIntent
 import app.cadenza.remote.media.SessionNotification
@@ -33,6 +38,7 @@ import app.cadenza.remote.tv.TvStagePrefs
 import app.cadenza.remote.ui.CadenzaApp
 import app.cadenza.remote.updates.RemoteUpdater
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -78,6 +84,17 @@ class MainActivity : ComponentActivity() {
         model = ViewModelProvider(this)[RemoteModel::class.java]
         handleDebugIntent(intent, model)
         handleSharedIntent(intent, model)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                model.clipboardNotices.collect {
+                    val profile = model.state.value.profile
+                    val host = profile?.name ?: "host"
+                    val message = getString(R.string.clipboard_copied_from_host, host)
+                    val toast = Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT)
+                    toast.show()
+                }
+            }
+        }
         setContent {
             CadenzaApp(model) { path ->
                 val file = File(path)
@@ -119,8 +136,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleDebugIntent(intent, model)
         handleSharedIntent(intent, model)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && intent.getBooleanExtra(ClipboardSyncTile.EXTRA_SYNC_CLIPBOARD, false)) {
+            intent.removeExtra(ClipboardSyncTile.EXTRA_SYNC_CLIPBOARD)
+            model.clipboardSync.sendPrimaryClip()
+        }
     }
 
     // A shared Apple Music link opens a dialog that sends the song to the Host. Album and playlist links name no

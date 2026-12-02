@@ -9,6 +9,7 @@ import {
 import { qualityView } from '~/lib/remoteAudio/quality';
 import { streamRoundTrip } from '~/lib/remoteAudio/roundTrip';
 import { navigationItems } from '~/lib/navigation';
+import { hostStatusLine } from '~/lib/host/hostStatus';
 import { useHostStore } from '~/stores/host';
 import { useRemoteAudioStore } from '~/stores/remoteAudio';
 import { useUiStore } from '~/stores/ui';
@@ -33,6 +34,8 @@ const streamHealth = computed<StreamHealth | null>(() =>
       }
     : null,
 );
+
+const hostSummary = computed(() => hostStatusLine(host.hostStatus));
 
 const linkBars = computed(() =>
   receiverLinkBars(host.linkBars, streamHealth.value),
@@ -89,6 +92,7 @@ const statusLabel = computed(() => {
           :tx-pulse="host.txPulse"
           :round-trip="roundTrip"
           :quality="streamQuality"
+          :host-summary="hostSummary"
         />
         <span v-else>{{ statusLabel }}</span>
       </div>

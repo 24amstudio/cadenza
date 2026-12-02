@@ -14,6 +14,7 @@ const props = defineProps<{
   txPulse: number;
   roundTrip: StreamRoundTrip | null;
   quality: RemoteAudioQualityView | null;
+  hostSummary?: string | null;
 }>();
 
 const transportLabel = computed(() =>
@@ -61,6 +62,7 @@ const transportLabel = computed(() =>
       }}</span>
       <span class="sr-only">, {{ quality.detail }}</span>
     </span>
+    <span v-if="hostSummary" class="host-status">{{ hostSummary }}</span>
     <span class="arrows" aria-hidden="true">
       <svg
         :key="rxPulse"

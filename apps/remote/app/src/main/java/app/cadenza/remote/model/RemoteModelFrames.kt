@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.Base64
 
 internal suspend fun RemoteModel.receive(frame: JSONObject) {
     lastReceivedAt = SystemClock.elapsedRealtime()
@@ -33,6 +34,9 @@ internal suspend fun RemoteModel.receive(frame: JSONObject) {
         "session.status" -> applySessionStatus(frame.getJSONObject("status"))
         "recommendation.result" -> applyRecommendationResult(frame)
         "host.update.status" -> applyHostUpdateStatus(frame)
+        "pair.challenge" -> receivePairChallenge(frame)
+        "auth.challenge" -> respondToAuthenticationChallenge(frame)
+        "clipboard.sync" -> clipboardSync.receive(frame.optJSONObject("clipboard"))
         "heartbeat" -> {
             if (frame.optString("host_epoch") == mutable.value.snapshot?.hostEpoch) {
                 lastHeartbeatAt = lastReceivedAt
@@ -163,9 +167,17 @@ internal suspend fun RemoteModel.welcome(value: JSONObject) {
     val invite = invitation
     val previous = mutable.value.profile
     val profile = hostProfileFromWelcome(value, activeEndpoint, invite, previous)
-    val token = value.nullableString("token")
+    val discoveryKey = pendingPairing?.derived?.discoveryKey
+    val token =
+        if (pendingPairing != null) {
+            require(value.nullableString("token") == null) { "Host sent an unsealed pairing credential." }
+            requireNotNull(openSealedToken(value)) { "Host did not seal the pairing credential." }
+        } else {
+            value.nullableString("token")
+        }
     withContext(ioDispatcher) {
         if (token != null) app.vault.save("host." + profile.hostId, token)
+        discoveryKey?.let { app.vault.save("discovery." + profile.hostId, Base64.getEncoder().encodeToString(it)) }
         app.database.saveProfile(profile)
         value.nullableString("mac_address")?.takeIf { WakeOnLan.isValidAddress(it) }?.let {
             preferences.write("host_mac." + profile.hostId to it)
@@ -177,6 +189,7 @@ internal suspend fun RemoteModel.welcome(value: JSONObject) {
     activeEndpoint?.let { endpoints.succeeded(it, SystemClock.elapsedRealtime()) }
     discovery?.close()
     discovery = null
+    offerWifiShare()
     retryDelay = 1_000
     bleFailures = 0
     metadata.clear()
@@ -209,9 +222,10 @@ internal suspend fun RemoteModel.welcome(value: JSONObject) {
             updateConfiguration = RemoteUpdater.configuration(app),
         )
     }
+    clipboardSync.onConnected()
     reconcileVersions()
     if (invite != null && transportMode == "hybrid") {
-        val hello = handshake.frame(invite = null, profile = profile)
+        val hello = handshake.frame(invite = null, profile = profile, secureAuthentication = transportMode != "lan")
         hello.put("request_id", id())
         connection?.send(hello)
     }

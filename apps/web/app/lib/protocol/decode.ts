@@ -14,6 +14,7 @@ import {
   type JsonValue,
 } from './json';
 import { decodeCast } from './decodeCast';
+import { decodePairChallengeMessage } from './decodePairing';
 import type {
   AudioOutput,
   AudioQuality,
@@ -43,8 +44,10 @@ import type {
   Welcome,
 } from './types';
 
-// Messages the web client handles. Other protocol messages, such as session status, heartbeats, and update status,
+// Messages the web client handles. Other protocol messages, such as heartbeats and Remote status reports,
 // are intentionally ignored.
+export type HostPower = { batteryPercent: number; charging: boolean };
+
 export type HostMessage =
   | { type: 'welcome'; requestId: string | null; welcome: Welcome }
   | { type: 'state'; snapshot: Snapshot }
@@ -118,6 +121,15 @@ export type HostMessage =
       type: 'host.update.status';
       requestId: string | null;
       status: HostUpdateStatus;
+    }
+  | {
+      type: 'session.status';
+      hostPower: HostPower | null;
+      hostThermal: string | null;
+    }
+  | {
+      type: 'pair.challenge';
+      hostPublicKey: string;
     };
 
 // Each frame type has one decoder. A type without a decoder is ignored, as it always was.
@@ -153,8 +165,31 @@ const hostDecoders = new Map<
   ['video.started', decodeVideoStartedMessage],
   ['browse.result', decodeBrowseResultMessage],
   ['host.update.status', decodeHostUpdateMessage],
+  ['session.status', decodeSessionStatusMessage],
+  ['pair.challenge', decodePairChallengeMessage],
   ['recommendation.result', decodeRecommendationResultMessage],
 ]);
+
+function decodeSessionStatusMessage(object: JsonObject): HostMessage | null {
+  const status = objectField(object, 'status');
+
+  if (!status || stringField(status, 'device') !== 'host') return null;
+
+  const power = objectField(status, 'power');
+  const batteryPercent = power ? numberField(power, 'battery_percent') : null;
+
+  return {
+    type: 'session.status',
+    hostPower:
+      batteryPercent === null
+        ? null
+        : {
+            batteryPercent,
+            charging: power ? booleanField(power, 'charging') === true : false,
+          },
+    hostThermal: stringField(status, 'thermal'),
+  };
+}
 
 function decodeRecommendationResultMessage(
   object: JsonObject,
@@ -261,6 +296,7 @@ function decodeWelcomeMessage(object: JsonObject): HostMessage | null {
       hostEpoch,
       remoteId,
       token: stringField(welcome, 'token'),
+      sealedToken: stringField(welcome, 'sealed_token'),
       hostTimeMs,
       capabilities,
       hostVersion,

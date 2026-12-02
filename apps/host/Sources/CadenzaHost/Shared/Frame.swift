@@ -19,6 +19,9 @@ struct Frame: Codable, Sendable {
     var name: String? = nil
     var heartbeat: Bool? = nil
     var auth: DeviceAuth? = nil
+    var authStart: AuthenticationStart? = nil
+    var authChallenge: AuthenticationChallenge? = nil
+    var authProof: AuthenticationProof? = nil
     var pair: PairRequest? = nil
     var welcome: Welcome? = nil
     var transport: TransportPolicy? = nil
@@ -75,6 +78,10 @@ struct Frame: Codable, Sendable {
     // artist.motion.get names the artist whose Artist Details header wants a motion video.
     var artistName: String? = nil
     var variant: String? = nil
+    var clipboard: ClipboardSyncPayload? = nil
+    var wifiShare: WifiShareFrame? = nil
+    var pairChallenge: PairChallenge? = nil
+    var pairConfirm: PairConfirmation? = nil
 }
 
 struct RecommendationQuery: Codable, Sendable {

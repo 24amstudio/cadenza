@@ -80,7 +80,7 @@ struct HostOnboarding: View {
         switch step {
         case 0:
             Text(
-                "Control Music from your Android devices. Audio stays on this Mac, while pairing and controls stay "
+                "Control Music from your Android devices. Audio stays on this host, while pairing and controls stay "
                     + "on your local network."
             )
             .font(.title3)

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cadence:protocol:v1:wifi",
+  "if": {
+    "type": "object",
+    "properties": { "type": { "const": "wifi.share" } },
+    "required": ["type"]
+  },
+  "then": {
+    "type": "object",
+    "required": ["wifi_share"],
+    "properties": { "wifi_share": { "$ref": "#/$defs/share" } }
+  },
+  "$defs": {
+    "share": {
+      "type": "object",
+      "required": [
+        "ssid",
+        "bssid",
+        "security_type",
+        "sealed_passphrase",
+        "is_hotspot"
+      ],
+      "properties": {
+        "ssid": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "bssid": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{2}:){5}[0-9a-f]{2}$"
+        },
+        "security_type": { "enum": ["WPA2", "WPA3", "OPEN"] },
+        "sealed_passphrase": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 160
+        },
+        "is_hotspot": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

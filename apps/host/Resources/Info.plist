@@ -7,8 +7,8 @@
     <key>CFBundleDisplayName</key><string>Cadenza Host</string>
     <key>CFBundleExecutable</key><string>CadenzaHost</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.4.6</string>
-    <key>CFBundleVersion</key><string>15</string>
+    <key>CFBundleShortVersionString</key><string>0.5.0</string>
+    <key>CFBundleVersion</key><string>16</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSMultipleInstancesProhibited</key><true/>
     <key>NSAppleMusicUsageDescription</key><string>Cadenza detects the storefront for your Apple Music account during setup.</string>
@@ -18,5 +18,6 @@
     <key>NSMicrophoneUsageDescription</key><string>Cadenza listens to your room for a few seconds, while music plays, to align the subwoofer. Nothing is recorded or saved.</string>
     <key>NSAudioCaptureUsageDescription</key><string>Cadenza captures Music audio locally to separate vocals for Sing mode.</string>
     <key>NSBonjourServices</key><array><string>_cadence._tcp</string><string>_googlecast._tcp</string></array>
+    <key>NSLocationWhenInUseUsageDescription</key><string>Cadenza Host uses Location Services only to see the Wi-Fi network that a Remote shares with it.</string>
 </dict>
 </plist>

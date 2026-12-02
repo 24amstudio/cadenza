@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 
 internal fun RemoteModel.applySessionStatus(value: JSONObject) {
+    applyHostPower(value)
     val paths = parseTransportPaths(value.optJSONArray("paths"))
     val effective = value.optJSONObject("effective")
     if (effective == null) {
@@ -97,4 +98,17 @@ internal fun RemoteModel.publishStatus() {
         }
     connection?.send(statusPublisher.frame(preference = energy.profile.value.reportedPreference(transportPreference), paths = measured))
     lastStatusSentAt = SystemClock.elapsedRealtime()
+}
+
+private fun RemoteModel.applyHostPower(value: JSONObject) {
+    val power = value.optJSONObject("power")
+    val battery = power?.takeIf { it.has("battery_percent") }?.getInt("battery_percent")
+    val thermal = value.optString("thermal").takeIf { it.isNotBlank() }
+    mutable.update {
+        it.copy(
+            hostBatteryPercent = battery,
+            hostCharging = power?.optBoolean("charging", false) ?: false,
+            hostThermal = thermal,
+        )
+    }
 }

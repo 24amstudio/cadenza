@@ -4,12 +4,12 @@ Cadenza sends Music's output to a TV or speaker with no paid account and no host
 
 ## The four $0 tiers
 
-| Tier | Target                                                                 | Requires                                                | What plays                                                                                                                            |
-| ---- | ---------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Google Cast default receiver (`CC1AD845`), speakers and Chromecast TVs | Nothing beyond the device on the same network           | Stereo audio with track metadata. A local music video plays with its karaoke as a native WebVTT subtitle track.                       |
-| 2    | Browser TV stage at `http://<mac>:<web port>/tv`                       | A TV browser on the same network                        | Artwork, motion loop, synced lyrics with translations, and audio through Media Source or a raw PCM worklet.                           |
-| 3    | Android TV receiver in Cadenza Remote                                  | The Remote APK on the TV, and the Host address typed in | The same stage, with an AudioTrack output that passes AC-3 to an AVR over HDMI when the output reports it.                            |
-| 4    | AirPlay 2 (Apple TV, HomePod, AirPlay TVs)                             | An AirPlay output on the network                        | Music's audio through the output switcher. A catalog video plays through the FairPlay manifest proxy with a WebVTT karaoke rendition. |
+| Tier | Target                                                                 | Requires                                                | What plays                                                                                                      |
+| ---- | ---------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1    | Google Cast default receiver (`CC1AD845`), speakers and Chromecast TVs | Nothing beyond the device on the same network           | Stereo audio with track metadata. A local music video plays with its karaoke as a native WebVTT subtitle track. |
+| 2    | Browser TV stage at `http://<mac>:<web port>/tv`                       | A TV browser on the same network                        | Artwork, motion loop, synced lyrics with translations, and audio through Media Source or a raw PCM worklet.     |
+| 3    | Android TV receiver in Cadenza Remote                                  | The Remote APK on the TV, and the Host address typed in | The same stage, with an AudioTrack output that passes AC-3 to an AVR over HDMI when the output reports it.      |
+| 4    | AirPlay 2 (Apple TV, HomePod, AirPlay TVs)                             | An AirPlay output on the network                        | Music's audio through the output switcher.                                                                      |
 
 Each Remote and the Host agree on one route per receiver. The Host chooses it from the device's capability record, the presentation mode, and the thermal budget. A Remote never picks its own route.
 

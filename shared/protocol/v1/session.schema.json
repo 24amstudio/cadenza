@@ -63,7 +63,14 @@
         "recommendation.plan.result",
         "recommendation.passport.accepted",
         "host.update",
-        "host.update.status"
+        "host.update.status",
+        "clipboard.sync",
+        "wifi.share",
+        "pair.challenge",
+        "pair.confirm",
+        "auth.start",
+        "auth.challenge",
+        "auth.proof"
       ]
     },
     "request_id": {
@@ -98,7 +105,24 @@
         "heartbeat": {
           "type": "boolean"
         },
-        "remote_version": { "type": "string", "maxLength": 80 }
+        "remote_version": { "type": "string", "maxLength": 80 },
+        "key_exchange": { "type": "string", "maxLength": 64 }
+      },
+      "additionalProperties": false
+    },
+    "pair_challenge": {
+      "type": "object",
+      "required": ["host_public_key"],
+      "properties": {
+        "host_public_key": { "type": "string", "maxLength": 64 }
+      },
+      "additionalProperties": false
+    },
+    "pair_confirm": {
+      "type": "object",
+      "required": ["confirmation"],
+      "properties": {
+        "confirmation": { "type": "string", "maxLength": 64 }
       },
       "additionalProperties": false
     },
@@ -127,6 +151,32 @@
         },
         "remote_version": { "type": "string", "maxLength": 80 },
         "remote_build": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "auth_start": {
+      "type": "object",
+      "required": ["remote_id"],
+      "properties": {
+        "remote_id": { "$ref": "urn:cadence:protocol:v1:common#/$defs/uuid" }
+      },
+      "additionalProperties": false
+    },
+    "auth_challenge": {
+      "type": "object",
+      "required": ["nonce"],
+      "properties": {
+        "nonce": { "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$" }
+      },
+      "additionalProperties": false
+    },
+    "auth_proof": {
+      "type": "object",
+      "required": ["remote_id", "last_credit_sequence", "proof"],
+      "properties": {
+        "remote_id": { "$ref": "urn:cadence:protocol:v1:common#/$defs/uuid" },
+        "last_credit_sequence": { "$ref": "urn:cadence:protocol:v1:common#/$defs/counter" },
+        "proof": { "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$" }
       },
       "additionalProperties": false
     },
@@ -171,6 +221,7 @@
           "minLength": 32,
           "maxLength": 128
         },
+        "sealed_token": { "type": "string", "maxLength": 512 },
         "host_address": {
           "type": "string",
           "maxLength": 255
@@ -329,152 +380,9 @@
       },
       "additionalProperties": false
     },
-    "status": {
-      "type": "object",
-      "required": ["reported_at_ms", "device", "paths"],
-      "properties": {
-        "reported_at_ms": {
-          "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
-        },
-        "device": {
-          "enum": ["host", "remote"]
-        },
-        "preference": {
-          "enum": ["latency", "host_efficiency", "remote_efficiency", "reliability", "balanced"]
-        },
-        "power": {
-          "type": "object",
-          "properties": {
-            "battery_percent": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 100
-            },
-            "charging": { "type": "boolean" },
-            "source": {
-              "enum": ["battery", "ac", "usb", "wireless", "unknown"]
-            }
-          },
-          "additionalProperties": false
-        },
-        "resources": {
-          "type": "object",
-          "properties": {
-            "cpu_percent": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 100
-            },
-            "memory_bytes": {
-              "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
-            },
-            "storage_bytes": {
-              "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
-            }
-          },
-          "additionalProperties": false
-        },
-        "constraints": {
-          "type": "object",
-          "properties": {
-            "maximum_latency_ms": {
-              "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
-            },
-            "maximum_loss_percent": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 100
-            },
-            "require_reliable": { "type": "boolean" },
-            "minimum_reliability_percent": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 100
-            }
-          },
-          "additionalProperties": false
-        },
-        "paths": {
-          "type": "array",
-          "maxItems": 4,
-          "items": {
-            "type": "object",
-            "required": ["transport", "state"],
-            "properties": {
-              "transport": {
-                "enum": ["lan", "wifi", "ethernet", "ble"]
-              },
-              "state": {
-                "enum": ["connected", "connecting", "degraded", "disconnected"]
-              },
-              "rssi_dbm": {
-                "type": "integer",
-                "minimum": -127,
-                "maximum": 0
-              },
-              "rtt_ms": {
-                "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
-              },
-              "loss_percent": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 100
-              },
-              "throughput_kbps": {
-                "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
-              },
-              "backlog_bytes": {
-                "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
-              },
-              "energy_percent_per_hour": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1000
-              },
-              "energy_confidence": {
-                "enum": ["low", "medium", "high"]
-              },
-              "sample_age_ms": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 604800000
-              },
-              "p95_rtt_ms": {
-                "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
-              },
-              "reconnects": {
-                "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
-              },
-              "active_remotes": {
-                "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
-              }
-            },
-            "additionalProperties": false
-          }
-        },
-        "effective": {
-          "type": "object",
-          "required": ["reason", "host_preference"],
-          "properties": {
-            "selected": { "enum": ["lan", "wifi", "ethernet", "ble", null] },
-            "bulk": { "enum": ["lan", "ble", "auto", null] },
-            "reason": { "type": "string", "maxLength": 500 },
-            "host_preference": {
-              "enum": ["latency", "host_efficiency", "remote_efficiency", "reliability", "balanced"]
-            },
-            "remote_preference": {
-              "enum": ["latency", "host_efficiency", "remote_efficiency", "reliability", "balanced", null]
-            },
-            "policy_mode": {
-              "enum": ["host_led", "remote_led", "balanced_negotiation", "manual"]
-            },
-            "confidence": { "enum": ["low", "medium", "high"] }
-          },
-          "additionalProperties": false
-        }
-      },
-      "additionalProperties": false
-    }
+    "clipboard": { "$ref": "urn:cadence:protocol:v1:clipboard#/$defs/clip" },
+    "wifi_share": { "$ref": "urn:cadence:protocol:v1:wifi#/$defs/share" },
+    "status": { "$ref": "urn:cadence:protocol:v1:status#/$defs/status" }
   },
   "allOf": [
     {
@@ -504,6 +412,28 @@
         }
       }
     },
+    {
+      "if": { "properties": { "type": { "const": "pair.confirm" } } },
+      "then": {
+        "required": ["pair_confirm"],
+        "properties": { "pair_confirm": { "$ref": "#/properties/pair_confirm" } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": { "const": "pair" },
+          "pair": { "type": "object", "properties": { "pin": {} }, "required": ["pin"] }
+        }
+      },
+      "then": {
+        "properties": {
+          "pair": { "type": "object", "properties": { "key_exchange": {} }, "required": ["key_exchange"] }
+        }
+      }
+    },
+    { "$ref": "urn:cadence:protocol:v1:clipboard" },
+    { "$ref": "urn:cadence:protocol:v1:wifi" },
     { "$ref": "urn:cadence:protocol:v1:media" },
     {
       "if": {
@@ -560,6 +490,36 @@
       }
     },
     {
+      "if": { "properties": { "type": { "const": "auth.start" } } },
+      "then": {
+        "required": ["request_id", "auth_start"],
+        "properties": {
+          "request_id": {},
+          "auth_start": { "$ref": "#/properties/auth_start" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "auth.challenge" } } },
+      "then": {
+        "required": ["request_id", "auth_challenge"],
+        "properties": {
+          "request_id": {},
+          "auth_challenge": { "$ref": "#/properties/auth_challenge" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "auth.proof" } } },
+      "then": {
+        "required": ["request_id", "auth_proof"],
+        "properties": {
+          "request_id": {},
+          "auth_proof": { "$ref": "#/properties/auth_proof" }
+        }
+      }
+    },
+    {
       "if": {
         "properties": {
           "type": {
@@ -606,6 +566,7 @@
                 "minLength": 32,
                 "maxLength": 128
               },
+              "sealed_token": { "type": "string", "maxLength": 512 },
               "protocol_major": {
                 "const": 1
               },

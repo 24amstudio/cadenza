@@ -35,7 +35,7 @@ internal fun LyricTargetChooser(
             Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf("host_display" to "This Mac", "cast_transmitter" to "Cast device").forEach { (target, label) ->
+            listOf("host_display" to "This host", "cast_transmitter" to "Cast device").forEach { (target, label) ->
                 FilterChip(
                     selected = selected == target,
                     onClick = {

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, ref, shallowRef, watch, type Ref } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import {
   bluetoothAvailable,
   forgetBluetoothDevice,
@@ -18,6 +18,8 @@ import {
   type ArtworkStatus,
 } from '~/lib/host/artwork';
 import { ArtworkAlbums } from '~/lib/host/artworkAlbums';
+import { releaseTarget, volumeSettleMs } from '~/lib/host/optimisticTarget';
+import type { HostStatusView } from '~/lib/host/hostStatus';
 import { ArtworkCoordinator } from '~/lib/host/artworkCoordinator';
 import { TrafficPulses } from '~/lib/host/trafficPulses';
 import { unavailableResult } from '~/lib/host/commandTracker';
@@ -81,7 +83,6 @@ const motionLimit = 4;
 const progressIntervalMs = 250;
 
 // How long the slider keeps the value it sent while the Host's own volume catches up.
-const volumeSettleMs = 2_000;
 
 const defaultVolume = 50;
 
@@ -103,6 +104,7 @@ export const useHostStore = defineStore('host', () => {
   const capabilities = shallowRef<string[]>([]);
   const hostVersion = ref<string | null>(null);
   const hostUpdate = shallowRef<HostUpdateStatus | null>(null);
+  const hostStatus = shallowRef<HostStatusView | null>(null);
   const snapshot = shallowRef<Snapshot | null>(null);
   const clockOffsetMs = ref<number | null>(null);
   const clockTick = ref(0);
@@ -139,6 +141,7 @@ export const useHostStore = defineStore('host', () => {
   const bluetoothState = ref<'idle' | 'searching' | 'linked'>('idle');
   // Failures that need a decision open a dialog in the pairing view. Routine outcomes use a toast instead.
   const pairingFailure = ref<string | null>(null);
+  const pairingCode = ref<string | null>(null);
   let bluetoothLink: SocketLike | null = null;
   // Bumped by forgetting the browser, so a reconnect that is still retrying cannot link a forgotten Host.
   let reconnectGeneration = 0;
@@ -523,6 +526,14 @@ export const useHostStore = defineStore('host', () => {
         hostUpdate.value = change.status;
 
         return;
+      case 'hostStatus':
+        hostStatus.value = change;
+
+        return;
+      case 'pairingCode':
+        pairingCode.value = change.code;
+
+        return;
       case 'snapshot':
         applySnapshot(change.snapshot);
 
@@ -592,6 +603,8 @@ export const useHostStore = defineStore('host', () => {
     attempt.value = nextAttempt;
     phaseMessage.value = message;
 
+    if (next !== 'pairing') pairingCode.value = null;
+
     if (next === 'connected') {
       // Requests in flight on the old socket were dropped, so artwork that is still missing is asked for again.
       lyrics.value = null;
@@ -615,6 +628,7 @@ export const useHostStore = defineStore('host', () => {
         hostName.value = null;
         hostVersion.value = null;
         hostUpdate.value = null;
+        hostStatus.value = null;
       }
     }
   }
@@ -914,6 +928,7 @@ export const useHostStore = defineStore('host', () => {
     capabilities,
     hostVersion,
     hostUpdate,
+    hostStatus,
     requestHostUpdate,
     snapshot,
     current,
@@ -946,10 +961,12 @@ export const useHostStore = defineStore('host', () => {
     bluetoothSupported,
     bluetoothState,
     pairingFailure,
+    pairingCode,
     findBluetoothHost,
     pairOverBluetooth,
     closeBluetoothLink,
     dismissPairingFailure,
+    answerPairingCode: (matches: boolean) => client?.answerPairingCode(matches),
     start,
     retry,
     togglePlayback,
@@ -978,23 +995,3 @@ export const useHostStore = defineStore('host', () => {
     forgetBrowser,
   };
 });
-
-// A mode the person just set stays on screen until the Host reports it. A change that did not apply is dropped at once,
-// and one that did apply is dropped after a short wait if the Host's own report never matches.
-function releaseTarget<Value>(
-  target: Ref<Value | null>,
-  reported: () => Value | undefined,
-  result: CommandResult,
-): void {
-  if (result.outcome !== 'applied' || reported() === target.value) {
-    target.value = null;
-
-    return;
-  }
-
-  const held = target.value;
-
-  setTimeout(() => {
-    if (target.value === held) target.value = null;
-  }, volumeSettleMs);
-}

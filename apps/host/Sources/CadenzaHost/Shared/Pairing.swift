@@ -17,6 +17,41 @@ struct PairRequest: Codable, Sendable {
     var name: String
     var heartbeat: Bool? = nil
     var remoteVersion: String? = nil
+    var keyExchange: String? = nil
+}
+
+struct PairChallenge: Codable, Sendable {
+    var hostPublicKey: String
+}
+
+struct PairConfirmation: Codable, Sendable {
+    var confirmation: String
+}
+
+struct AuthenticationStart: Codable, Sendable {
+    var remoteId: String
+}
+
+struct AuthenticationChallenge: Codable, Sendable {
+    var nonce: String
+}
+
+struct AuthenticationProof: Codable, Sendable {
+    var remoteId: String
+    var lastCreditSequence: Int64
+    var proof: String
+}
+
+struct PendingAuthentication {
+    let remoteId: String
+    let requestId: String
+    let nonce: Data
+    let deadline: Int64
+}
+
+struct PendingPairing {
+    let handshake: PairingHandshake
+    let name: String
 }
 
 struct PairingInvitation: Codable, Sendable {

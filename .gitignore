@@ -20,6 +20,7 @@ dist/
 local.properties
 .DS_Store
 Thumbs.db
+/docs/agents/
 
 # Local credentials and private signing material
 .env

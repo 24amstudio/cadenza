@@ -59,6 +59,8 @@ import app.cadenza.remote.model.requestArtwork
 import app.cadenza.remote.ui.browse.BrowseNavigator
 import app.cadenza.remote.ui.browse.BrowseScreen
 import app.cadenza.remote.ui.browse.LocalBrowseNavigator
+import app.cadenza.remote.ui.hub.HubScreen
+import app.cadenza.remote.ui.music.MusicScreen
 
 private data class Destination(
     val id: Int,
@@ -68,10 +70,9 @@ private data class Destination(
 
 private val destinations =
     listOf(
-        Destination(0, "Home", CadenzaIcon.HOME),
-        Destination(1, "Search", CadenzaIcon.SEARCH),
-        Destination(4, "Analytics", CadenzaIcon.ANALYTICS),
-        Destination(5, "Settings", CadenzaIcon.SETTINGS),
+        Destination(0, "Hub", CadenzaIcon.HOME),
+        Destination(1, "Music", CadenzaIcon.MUSIC),
+        Destination(5, "Devices & Settings", CadenzaIcon.SETTINGS),
     )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -237,8 +238,9 @@ fun CadenzaApp(
                                         } else {
                                             screenState.SaveableStateProvider(destination) {
                                                 when (destination) {
-                                                    0 ->
-                                                        HomeScreen(
+                                                    0 -> HubScreen(model, state)
+                                                    1 ->
+                                                        MusicScreen(
                                                             model,
                                                             state,
                                                             wide,
@@ -246,8 +248,6 @@ fun CadenzaApp(
                                                             onLyricsFocusRestored = { restoreLyricsFocus = false },
                                                             onOpenLyrics = { lyricsMode = true },
                                                         )
-                                                    1 -> SearchScreen(model, state)
-                                                    4 -> AnalyticsScreen(model, state)
                                                     else -> SettingsScreen(model, state, installUpdate)
                                                 }
                                             }

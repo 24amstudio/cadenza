@@ -19,7 +19,6 @@ import {
   encodeSessionStatus,
 } from '../protocol/encode';
 import { decodeHostMessage, type HostMessage } from '../protocol/decode';
-import { artworkDataUrl } from './artwork';
 import { ArtworkChunks } from './artworkTransfer';
 import { MotionTransfer } from './motionTransfer';
 import { ArtistMotion } from './artistMotion';
@@ -35,6 +34,11 @@ import type {
 } from './clientTypes';
 import { traceEvent, traceFrame, type TraceTransport } from './trace';
 import { flushLocalLog } from './localLog';
+import { unservedArtworkChange } from './unservedArtwork';
+import { PairingExchange, pairingMismatchMessage } from './pairingFlow';
+import { ArtworkResponses } from './artworkResponses';
+import { hostStatusChange } from './hostStatus';
+import * as timing from './clientTiming';
 import type {
   CommandAction,
   CommandResult,
@@ -53,13 +57,6 @@ export type {
   SocketLike,
 } from './clientTypes';
 
-const handshakeTimeoutMs = 8_000;
-
-// The Host gates dispatch by the deadline, then gives a dispatched playback change up to 2 s to verify it. A result that
-// still has not arrived after both windows is looked up with command.status, which frees the controls. A late result is still shown.
-const commandSettleMs = 4_000;
-
-const reconnectDelaysMs = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
 const artworkCapability = 'artwork.host-cache';
 const motionCapability = 'motion.host-cache';
 
@@ -70,6 +67,7 @@ export class HostClient {
   private socket: SocketLike | null = null;
   protected credential: StoredCredential | null;
   private pendingPairing: PendingPairing | null = null;
+  private pairing = new PairingExchange();
   // A Bluetooth link is opened by a user gesture, so it is never reopened here. Losing one ends the session.
   private linkedOverBluetooth = false;
   private phase: HostPhase = 'unpaired';
@@ -90,7 +88,7 @@ export class HostClient {
       return request?.kind === 'artwork' ? request.artworkUrl : null;
     },
     deliver: (requestId, artworkUrl, dataUrl) =>
-      this.onArtwork(artworkUrl, dataUrl, requestId),
+      this.artworkResponses.full(artworkUrl, dataUrl, requestId),
   });
   private readonly motion = new MotionTransfer({
     motionRequest: (requestId, occurrenceId) => {
@@ -114,6 +112,10 @@ export class HostClient {
     },
   });
   private readonly requests = new Map<string, PendingRequest>();
+  private readonly artworkResponses = new ArtworkResponses(
+    this.requests,
+    (change) => this.options.onChange(change),
+  );
   private cancelHandshake: (() => void) | null = null;
   private cancelReconnect: (() => void) | null = null;
 
@@ -122,7 +124,7 @@ export class HostClient {
     this.credential = options.credentials.read();
     this.commands = new CommandTracker(
       options.schedule,
-      commandSettleMs,
+      timing.commandSettleMs,
       (commandId) => this.queryCommandStatus(commandId),
     );
     this.waiters = new Waiters(options.schedule);
@@ -337,7 +339,7 @@ export class HostClient {
       (mode.kind !== 'motion' || this.capabilities.includes(motionCapability));
 
     if (!supported || socket === null) {
-      this.reportUnservedArtwork(artworkUrl, mode);
+      this.options.onChange(unservedArtworkChange(artworkUrl, mode));
 
       return null;
     }
@@ -370,26 +372,6 @@ export class HostClient {
     );
 
     return requestId;
-  }
-
-  private reportUnservedArtwork(artworkUrl: string, mode: ArtworkMode): void {
-    this.options.onChange(
-      mode.kind === 'motion'
-        ? {
-            kind: 'motion',
-            artworkUrl,
-            video: null,
-            unavailable: true,
-            requestId: null,
-          }
-        : {
-            kind: 'artwork',
-            artworkUrl,
-            dataUrl: null,
-            full: true,
-            requestId: null,
-          },
-    );
   }
 
   // Abandons one request, such as a still or motion video for a song that is no longer playing, and tells the Host to
@@ -471,7 +453,7 @@ export class HostClient {
     socket.onClose = () => this.handleClose(socket);
     this.cancelHandshake = this.options.schedule(() => {
       if (this.socket === socket && !this.welcomed) socket.close();
-    }, handshakeTimeoutMs);
+    }, timing.handshakeTimeoutMs);
   }
 
   private attachBluetooth(socket: SocketLike): void {
@@ -485,7 +467,7 @@ export class HostClient {
     socket.onClose = () => this.handleClose(socket);
     this.cancelHandshake = this.options.schedule(() => {
       if (this.socket === socket && !this.welcomed) socket.close();
-    }, handshakeTimeoutMs);
+    }, timing.handshakeTimeoutMs);
     this.setPhase(
       this.pendingPairing === null ? 'connecting' : 'pairing',
       null,
@@ -497,12 +479,15 @@ export class HostClient {
     if (this.socket !== socket) return;
 
     if (this.pendingPairing !== null) {
+      const proof = this.pendingPairing.proof;
+      this.pairing = new PairingExchange();
       this.transmit(
         socket,
         encodePair(
-          this.pendingPairing.proof,
+          proof,
           this.pendingPairing.name,
           this.options.remoteVersion,
+          'secret' in proof ? this.pairing.publicKeyBase64 : undefined,
         ),
       );
 
@@ -560,6 +545,17 @@ export class HostClient {
         this.options.onChange({ kind: 'hostUpdate', status: message.status });
 
         return;
+      case 'session.status':
+        this.options.onChange(hostStatusChange(message));
+
+        return;
+      case 'pair.challenge':
+        this.options.onChange({
+          kind: 'pairingCode',
+          code: this.pairing.challenge(message.hostPublicKey),
+        });
+
+        return;
       case 'state':
         this.snapshot = message.snapshot;
         this.options.onChange({ kind: 'snapshot', snapshot: message.snapshot });
@@ -587,19 +583,7 @@ export class HostClient {
 
         return;
       case 'artwork':
-        if (message.variant === 'preview') {
-          this.onArtworkPreview(
-            message.artworkUrl,
-            artworkDataUrl(message.dataBase64),
-            message.requestId,
-          );
-        } else {
-          this.onArtwork(
-            message.artworkUrl,
-            artworkDataUrl(message.dataBase64),
-            message.requestId,
-          );
-        }
+        this.artworkResponses.receive(message);
 
         return;
       case 'artwork.chunk':
@@ -607,7 +591,7 @@ export class HostClient {
 
         return;
       case 'artwork.unavailable':
-        this.onArtwork(message.artworkUrl, null, message.requestId);
+        this.artworkResponses.full(message.artworkUrl, null, message.requestId);
 
         return;
       case 'motion.chunk':
@@ -615,7 +599,7 @@ export class HostClient {
 
         return;
       case 'motion.unavailable':
-        this.onMotionUnavailable(message.requestId);
+        this.artworkResponses.motionUnavailable(message.requestId);
 
         return;
       case 'artist.motion.chunk':
@@ -638,6 +622,13 @@ export class HostClient {
     }
   }
 
+  answerPairingCode(matches: boolean): void {
+    if (this.socket === null) return;
+
+    if (matches) this.transmit(this.socket, this.pairing.confirmationFrame());
+    else this.failPairing(pairingMismatchMessage);
+  }
+
   protected onWelcome(welcome: Welcome): void {
     this.welcomed = true;
     this.attempt = 0;
@@ -646,7 +637,10 @@ export class HostClient {
     this.cancelHandshake = null;
 
     if (this.pendingPairing !== null) {
-      if (welcome.token === null) {
+      const token =
+        welcome.token ?? this.pairing.openToken(welcome.sealedToken) ?? null;
+
+      if (token === null) {
         this.failPairing(
           'Cadenza Host did not issue a credential. Pair again.',
         );
@@ -656,7 +650,7 @@ export class HostClient {
 
       this.credential = {
         remoteId: welcome.remoteId,
-        token: welcome.token,
+        token,
         name: this.pendingPairing.name,
         lastCreditSequence: 0,
       };
@@ -741,7 +735,7 @@ export class HostClient {
 
         return;
       case 'artwork':
-        this.reportRequestFailure(request, requestId);
+        this.artworkResponses.failed(request, requestId);
 
         return;
       case 'rename':
@@ -754,70 +748,6 @@ export class HostClient {
   private onLyrics(lyrics: LyricDocument): void {
     this.dropRequests('lyrics');
     this.options.onChange({ kind: 'lyrics', lyrics });
-  }
-
-  // The preview is shown at once. The request stays open, because the full image follows on it.
-  private onArtworkPreview(
-    artworkUrl: string,
-    dataUrl: string | null,
-    requestId: string,
-  ): void {
-    const request = this.requests.get(requestId);
-
-    if (request?.kind !== 'artwork') return;
-    // A preview-only request is answered by its preview.
-
-    if (request.lane === 'preview') this.requests.delete(requestId);
-    this.options.onChange({
-      kind: 'artwork',
-      artworkUrl,
-      dataUrl,
-      full: false,
-      requestId,
-    });
-  }
-
-  private onArtwork(
-    artworkUrl: string,
-    dataUrl: string | null,
-    requestId: string,
-  ): void {
-    this.requests.delete(requestId);
-    this.options.onChange({
-      kind: 'artwork',
-      artworkUrl,
-      dataUrl,
-      full: true,
-      requestId,
-    });
-  }
-
-  // The Host refused the request or it failed. A motion request fails as a refusal, which means the song has none.
-  private reportRequestFailure(
-    request: Extract<PendingRequest, { kind: 'artwork' }>,
-    requestId: string,
-  ): void {
-    if (request.lane === 'motion') {
-      this.options.onChange({
-        kind: 'motion',
-        artworkUrl: request.artworkUrl,
-        video: null,
-        unavailable: true,
-        requestId,
-      });
-
-      return;
-    }
-
-    this.onArtwork(request.artworkUrl, null, requestId);
-  }
-
-  private onMotionUnavailable(requestId: string): void {
-    const request = this.requests.get(requestId);
-
-    if (request?.kind !== 'artwork' || request.lane !== 'motion') return;
-    this.requests.delete(requestId);
-    this.reportRequestFailure(request, requestId);
   }
 
   // Each estimate refreshes the path the Host shows for this Remote, so its status stays current while connected.
@@ -932,8 +862,7 @@ export class HostClient {
 
   protected scheduleReconnect(): void {
     this.attempt += 1;
-    const index = Math.min(this.attempt - 1, reconnectDelaysMs.length - 1);
-    const delayMs = reconnectDelaysMs[index] ?? 30_000;
+    const delayMs = timing.reconnectDelayMs(this.attempt);
     this.setPhase('reconnecting', null);
     this.cancelReconnect = this.options.schedule(() => {
       this.cancelReconnect = null;

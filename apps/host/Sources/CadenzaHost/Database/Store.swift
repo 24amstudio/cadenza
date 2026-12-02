@@ -79,12 +79,13 @@ final class HostStore {
         }
     }
 
-    func pair(name: String) throws -> (String, String) {
+    func pair(name: String, discoveryKey: Data? = nil) throws -> (String, String) {
         let id = identifier()
         let reference = "remote.\(id)"
         let token = try CredentialFile.randomToken()
         try credentials.write(reference, Data(token.utf8))
         do {
+            if let discoveryKey { try credentials.write(Self.discoveryAccount(id), discoveryKey) }
             try database.run(
                 """
                 INSERT INTO paired_remotes(remote_id,display_name,credential_reference,paired_at_ms)
@@ -92,9 +93,21 @@ final class HostStore {
                 """, [.text(id), .text(name), .text(reference), .integer(wallMs())])
         } catch {
             try? credentials.delete(reference)
+            try? credentials.delete(Self.discoveryAccount(id))
             throw error
         }
         return (id, token)
+    }
+
+    static func discoveryAccount(_ remoteId: String) -> String {
+        "discovery.\(remoteId)"
+    }
+
+    func discoveryKey(remoteId: String) throws -> Data {
+        guard let key = try credentials.read(Self.discoveryAccount(remoteId)) else {
+            throw CadenzaError.failure("invalid_command", "Pair this Remote again to share Wi-Fi.")
+        }
+        return key
     }
 
     func authenticate(_ auth: DeviceAuth) throws -> Bool {
@@ -108,6 +121,23 @@ final class HostStore {
             let token = String(data: data, encoding: .utf8)
         else { return false }
         return CredentialFile.equal(token, auth.token)
+    }
+
+    func authenticate(_ auth: AuthenticationProof, nonce: Data) throws -> Bool {
+        guard Wire.isIdentifier(auth.remoteId), auth.lastCreditSequence >= 0,
+            auth.lastCreditSequence <= Wire.maximumCounter,
+            let proof = Data(base64Encoded: auth.proof), proof.count == 32,
+            let row = try database.query(
+                "SELECT credential_reference FROM paired_remotes WHERE remote_id=? AND revoked_at_ms IS NULL",
+                [.text(auth.remoteId)]
+            ).first,
+            let reference = row["credential_reference"]?.string,
+            let data = try credentials.read(reference),
+            let token = String(data: data, encoding: .utf8)
+        else { return false }
+        return PairingAuthentication.verify(
+            proof, token: token, remoteId: auth.remoteId, nonce: nonce,
+            lastCreditSequence: auth.lastCreditSequence)
     }
 
     func remotes() throws -> [SQLRow] {
@@ -127,6 +157,7 @@ final class HostStore {
         try database.run(
             "UPDATE paired_remotes SET revoked_at_ms=? WHERE remote_id=?", [.integer(wallMs()), .text(id)])
         if let reference { try credentials.delete(reference) }
+        try credentials.delete(Self.discoveryAccount(id))
     }
 
     func authorize(actor: String, command: Frame, entryId: String?) throws {

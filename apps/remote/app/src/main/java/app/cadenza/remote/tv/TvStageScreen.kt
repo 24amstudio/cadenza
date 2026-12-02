@@ -93,7 +93,7 @@ internal fun TvStageScreen(
             state.suite == null && state.phase == TvStageState.Phase.OFFLINE ->
                 StatusPanel(
                     "Reconnecting to Cadenza",
-                    "This TV reconnects when the Mac is back on the network.",
+                    "This TV reconnects when the host is back on the network.",
                 )
             state.suite == null && model.savedAddress == null ->
                 AddressPanel(
@@ -104,7 +104,7 @@ internal fun TvStageScreen(
                         addressError = !model.connect(address)
                     },
                 )
-            state.suite == null -> StatusPanel("Waiting for music", "Play something on your Mac to start.")
+            state.suite == null -> StatusPanel("Waiting for music", "Play something on your host to start.")
             else -> NowPlaying(state, lipSync)
         }
     }
@@ -141,7 +141,7 @@ private fun PairingPanel(
             Text("Approve this TV", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
             Text(pin.orEmpty(), color = Color.White, fontSize = 128.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Scan the code with a phone, or enter this PIN in Cadenza on your Mac.",
+                "Scan the code with a phone, or enter this PIN in Cadenza on your host.",
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = 22.sp,
                 modifier = Modifier.widthIn(max = 520.dp),

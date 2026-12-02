@@ -5,27 +5,36 @@ import app.cadenza.remote.CadenzaApplication
 import app.cadenza.remote.data.HostProfile
 import app.cadenza.remote.data.PairingInvitation
 import app.cadenza.remote.data.Wire
+import app.cadenza.remote.pairing.PairingKeyExchange
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.Base64
 
 class RemoteHandshake(
     private val app: CadenzaApplication,
     private val dispatcher: CoroutineDispatcher,
     private val name: () -> String,
 ) {
-    suspend fun frame(
+    internal suspend fun frame(
         invite: PairingInvitation?,
         profile: HostProfile?,
         pin: String? = null,
+        keyExchange: PairingKeyExchange? = null,
+        secureAuthentication: Boolean = false,
     ): JSONObject =
         if (invite != null || pin != null) {
+            val exchange = requireNotNull(keyExchange) { "Secure pairing is unavailable. Update Cadenza Remote." }
             val pair = JSONObject().put("name", name())
             if (pin != null) pair.put("pin", pin) else pair.put("secret", requireNotNull(invite).secret)
+            pair.put("key_exchange", Base64.getEncoder().encodeToString(exchange.publicKey))
             Wire.frame("pair").put(
                 "pair",
                 pair.put("remote_version", BuildConfig.VERSION_NAME),
             )
+        } else if (secureAuthentication) {
+            val stored = requireNotNull(profile)
+            authenticationStartFrame(stored.remoteId)
         } else {
             val stored = requireNotNull(profile)
             val credentials =

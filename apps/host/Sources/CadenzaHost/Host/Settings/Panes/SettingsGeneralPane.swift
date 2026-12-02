@@ -5,6 +5,7 @@ struct SettingsGeneralPane: View {
     @Bindable var model: HostModel
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
     @AppStorage(HostPresentation.menuBarOnlyKey) private var menuBarOnly = false
+    @AppStorage(HostClipboardPreference.key) private var shareClipboard = true
 
     var body: some View {
         Form {
@@ -21,7 +22,7 @@ struct SettingsGeneralPane: View {
                         model.persistConfiguration()
                     })
             } footer: {
-                Text("Remotes show this name when they pair with this Mac.")
+                Text("Remotes show this name when they pair with this host.")
             }
             Section {
                 Toggle("Show menu bar icon", isOn: $showMenuBarIcon)
@@ -31,6 +32,14 @@ struct SettingsGeneralPane: View {
                 Text(
                     "When the icon is hidden, open Cadenza Host from Spotlight to return to Settings. "
                         + "Menu bar only keeps Cadenza Host out of the Dock."
+                )
+            }
+            Section {
+                Toggle("Share clipboard with Remotes", isOn: $shareClipboard)
+            } footer: {
+                Text(
+                    "Text copied on this host is sent to Remotes that are open on Wi-Fi, and their text is copied here. "
+                        + "Password-manager items are never sent."
                 )
             }
             Section("Setup") {

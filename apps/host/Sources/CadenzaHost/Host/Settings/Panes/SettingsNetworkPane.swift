@@ -27,7 +27,7 @@ struct SettingsNetworkPane: View {
                 Text("Connection")
             } footer: {
                 Text(
-                    "Remotes reach this Mac on this port. Choose an address only if Automatic doesn't work on your network."
+                    "Remotes reach this host on this port. Choose an address only if Automatic doesn't work on your network."
                 )
             }
             Section {

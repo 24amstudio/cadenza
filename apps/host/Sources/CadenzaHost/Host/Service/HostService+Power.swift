@@ -8,6 +8,12 @@ extension HostService {
     }
 
     /// Publishes a changed thermal budget to Remotes in the next state snapshot.
+    func broadcastHostStatus() {
+        for peer in network.peers.values where peer.authenticated {
+            network.send(Frame(type: "session.status", status: hostStatus(for: peer)), to: peer)
+        }
+    }
+
     func setHostBudget(_ budget: HostOperatingBudget) {
         guard budget != publishedState.hostBudget else { return }
         publishedState.hostBudget = budget

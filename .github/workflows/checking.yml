@@ -49,12 +49,34 @@ jobs:
           host=false
           remote=false
           web=false
+          host_only_build_workflow=false
+          if git cat-file -e "$BASE_SHA:.github/workflows/build.yml" 2>/dev/null; then
+            if BASE_SHA="$BASE_SHA" HEAD_SHA="$HEAD_SHA" ruby -ryaml -e '
+              def workflow(revision)
+                source = IO.popen(["git", "show", "#{revision}:.github/workflows/build.yml"], &:read)
+                data = YAML.safe_load(source, aliases: true)
+                steps = data.fetch("jobs").fetch("artifacts").fetch("steps")
+                steps.reject! { |step| step.fetch("if", "").match?(/\Amatrix\.platform == .host.(?:\s*&&|\z)/) }
+                data
+              end
+              exit(workflow(ENV.fetch("BASE_SHA")) == workflow(ENV.fetch("HEAD_SHA")) ? 0 : 1)
+            '; then
+              host_only_build_workflow=true
+            fi
+          fi
           while IFS= read -r path; do
             [[ -z "$path" ]] && continue
             case "$path" in
               apps/host/*) host=true ;;
               apps/remote/*) remote=true ;;
               apps/web/*) web=true ;;
+              .github/workflows/build.yml)
+                host=true
+                if [[ "$host_only_build_workflow" != true ]]; then
+                  remote=true
+                  web=true
+                fi
+                ;;
               .github/*|shared/*|tools/*|AGENTS.md|SPEC.md|package.json|package-lock.json|bun.lock|bun.lockb)
                 host=true
                 remote=true

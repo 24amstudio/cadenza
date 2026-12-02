@@ -1,7 +1,7 @@
 /// Every pane the main window can show. The selection lives on the model, so it survives closing and reopening the
 /// window, and menu-bar commands can choose a pane.
 enum HostSection: Hashable, Identifiable {
-    case nowPlaying, remotes, logs
+    case listen, nowPlaying, remotes, logs
     case general, cast, output, network, music, lyrics, storage, updates
 
     static let settings: [HostSection] = [
@@ -12,6 +12,7 @@ enum HostSection: Hashable, Identifiable {
 
     var title: String {
         switch self {
+        case .listen: "Listen"
         case .nowPlaying: "Now Playing"
         case .remotes: "Remotes"
         case .logs: "Logs"
@@ -28,6 +29,7 @@ enum HostSection: Hashable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .listen: "music.note.list"
         case .nowPlaying: "music.note"
         case .remotes: "ipad.and.iphone"
         case .logs: "list.bullet.rectangle"

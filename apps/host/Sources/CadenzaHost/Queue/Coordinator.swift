@@ -27,7 +27,7 @@ final class QueueCoordinator {
     private var current: CurrentPlayback?
     private(set) var lastStatus: MusicStatus?
     // Music's clock reading at the previous poll, on the Host's monotonic timeline.
-    private var lastObservation: Int64?
+    var lastObservation: Int64?
     // Polling is slow while Music is playing, so a sample pair this far apart still counts as continuous listening.
     static let maximumSampleGapMs: Int64 = 8_000
     // The audio badge and AutoMix state are read through Accessibility, which is costly and only Remotes show it.
@@ -44,7 +44,7 @@ final class QueueCoordinator {
     private var queueUnreadReason: String?
     private(set) var issue: String?
     private var publishIssueReported = false
-    private var locked = false
+    var locked = false
     private var draining = false
     private var waiting: [QueuedCommand] = []
     private var activeCommand: (String, String)?
@@ -53,10 +53,10 @@ final class QueueCoordinator {
     private var observedIncomingTitle: String?
     private var lastQualityAt: Int64 = 0
     private var forcedEntry: String?
-    private var primingLyrics = false
+    var primingLyrics = false
     private var pendingPlaybackMs: Int64 = 0
     private var pendingPlaybackOccurrence: String?
-    private var preparationToken: String?
+    var preparationToken: String?
     private var artworkTask: Task<Void, Never>?
     private(set) var knownSongs: [SongIdentity: Song] = [:]
 
@@ -70,6 +70,10 @@ final class QueueCoordinator {
     var commandsIdle: Bool { activeCommand == nil && waiting.isEmpty }
     var isPlaying: Bool { lastStatus?.playing == true }
     var nativeAssignments: [String: String] { bindings }
+
+    func bindHostRequest(token: String, entryId: String) {
+        bindings[token] = entryId
+    }
 
     func commandQueued(_ commandId: String, actor: String) -> Bool {
         (activeCommand?.0 == actor && activeCommand?.1 == commandId)
@@ -126,7 +130,7 @@ final class QueueCoordinator {
 
     /// Reads Music's state and brings the coordinator in line with it. `status` is a state a caller already read, which
     /// saves a second Music process. Commands skip the Accessibility quality read, which their deadlines cannot afford.
-    private func readState(
+    func readState(
         deadline: Int64? = nil, includeQueue: Bool = true, background: Bool = false,
         status prefetched: MusicStatus? = nil, refreshQuality: Bool = true
     ) async throws {
@@ -711,7 +715,7 @@ final class QueueCoordinator {
 
     /// Waits for Music to show a transport action, reading its state again for as long as the budget allows. The state
     /// that confirms the action is then taken in, so the snapshot shows what Music reports.
-    private func confirmTransport(
+    func confirmTransport(
         _ action: CommandAction, before: MusicStatus?, first: MusicStatus?, dispatchedAt: Int64, deadline: Int64
     ) async throws {
         let outcome = await TransportConfirmation.awaitConfirmation(
@@ -971,18 +975,4 @@ final class QueueCoordinator {
         publish()
     }
 
-    func hostControl(_ kind: String) async throws {
-        guard !busy else { throw CadenzaError.failure("busy", "Wait for the current Music action to finish.") }
-        locked = true
-        preparationToken = nil
-        primingLyrics = false
-        defer {
-            locked = false
-            publish()
-        }
-        try flushCredits()
-        lastObservation = nil
-        try await music.control(CommandAction(kind: kind), deadline: monotonicMs() + 1_000)
-        try await readState()
-    }
 }

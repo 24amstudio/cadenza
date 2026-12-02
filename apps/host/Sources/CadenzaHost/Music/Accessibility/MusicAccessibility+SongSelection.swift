@@ -51,6 +51,13 @@ extension MusicAccessibility {
         }
     }
 
+    func playSelectedSong(_ song: Song, deadline: Int64) async throws {
+        let row = try await selectSong(song, deadline: deadline)
+        try await escalating(deadline: deadline) { route, limit in
+            try await self.click(row, deadline: limit, count: 2, route: route)
+        }
+    }
+
     /// The reason Music does not show the exact song as selected, or nil when it does. Permission and availability
     /// failures are thrown, because waiting cannot fix them.
     func preparationIssue(_ song: Song, deadline: Int64) async throws -> String? {

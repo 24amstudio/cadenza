@@ -92,6 +92,23 @@ struct DatabaseTests {
         #expect(try store.pending().compactMap { $0["entry_id"]?.string } == ["first", "second"])
     }
 
+    @Test func hostQueueRequestsDoNotRequireARemoteOwner() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "cadenza-test-" + UUID().uuidString)
+        let suite = "CadenzaTests." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = try HostStore(directory: directory, defaults: defaults)
+        let song = Song(source: "catalog", id: "100", title: "Example", artist: "Example artist")
+
+        try store.insert(song, owner: nil, id: "host-request", confirmed: false)
+
+        #expect(try store.pending().first?["requested_by"] == .null)
+    }
+
     @Test func anObservationGapSurvivesRestartAfterSessionCompaction() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
             "cadenza-test-" + UUID().uuidString)

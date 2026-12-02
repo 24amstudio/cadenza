@@ -99,10 +99,15 @@ fun LyricsScreen(
     ) {
         val expanded = maxWidth >= 720.dp
         val sideBySide = expanded && maxWidth > maxHeight
+        val artworkMaximum = minOf(maxHeight * 0.45f, 400.dp)
+        val horizontalPadding = if (sideBySide) minOf(maxWidth * 0.06f, 72.dp) else 20.dp
         val compactHeader = maxWidth < 400.dp && LocalDensity.current.fontScale >= 1.5f
         // Portrait gives the lyrics the most height: the header and the cover row stay small, and the lyric pane takes the rest.
         val gap = if (sideBySide) 12.dp else 8.dp
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = horizontalPadding, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onExit) { Icon(cadenzaVector(CadenzaIcon.BACK), contentDescription = "Back to player") }
                 if (compactHeader) {
@@ -120,7 +125,7 @@ fun LyricsScreen(
             val song = shown
             if (sideBySide && song != null && current != null) {
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    Column(Modifier.weight(0.42f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(0.48f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SongSwap(song, { it.current.occurrenceId }) { entry ->
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 MotionArtwork(
@@ -129,7 +134,7 @@ fun LyricsScreen(
                                     modifier =
                                         Modifier
                                             .sharedArtwork(entry.current.occurrenceId)
-                                            .widthIn(max = 260.dp)
+                                            .widthIn(max = artworkMaximum)
                                             .fillMaxWidth()
                                             .aspectRatio(1f),
                                 ) {
@@ -144,7 +149,7 @@ fun LyricsScreen(
                         LyricsTransport(model, state, current)
                         SingControls(model, state, current)
                     }
-                    LyricsPane(model, state, document, shownOccurrence, currentPosition, stale, Modifier.weight(0.58f).fillMaxHeight())
+                    LyricsPane(model, state, document, shownOccurrence, currentPosition, stale, Modifier.weight(0.52f).fillMaxHeight())
                 }
             } else {
                 song?.let { entry ->

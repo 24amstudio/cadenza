@@ -208,7 +208,7 @@ final class HostStore {
         )
     }
 
-    func insert(_ song: Song, owner: String, id: String, confirmed: Bool = true) throws {
+    func insert(_ song: Song, owner: String?, id: String, confirmed: Bool = true) throws {
         guard Wire.validate(song.identity), !song.title.isEmpty, song.title.count <= 500,
             song.artist.count <= 500, song.album.count <= 500
         else {
@@ -231,7 +231,8 @@ final class HostStore {
             ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             [
-                .text(id), .text(owner), .text(song.source), .text(song.id), .text(song.title), .text(song.artist),
+                .text(id), owner.map(SQLValue.text) ?? .null, .text(song.source), .text(song.id), .text(song.title),
+                .text(song.artist),
                 song.durationMs.map(SQLValue.integer) ?? .null, .integer(order), .integer(wallMs()), .text(song.album),
                 song.artworkUrl.map(SQLValue.text) ?? .null, song.url.map(SQLValue.text) ?? .null,
                 .integer(confirmed ? 1 : 0),

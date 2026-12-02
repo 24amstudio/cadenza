@@ -44,9 +44,30 @@ jobs:
         if: matrix.platform == 'host'
         with:
           path: apps/host/.build
-          key: host-build-${{ runner.os }}-${{ hashFiles('apps/host/Package.swift', 'apps/host/Sources/**/*.swift', 'apps/host/Tests/**/*.swift', 'tools/sing/fetch_model.sh', 'tools/sing/model.env', 'tools/sing/package_model.sh') }}
+          key: host-build-${{ runner.os }}-${{ hashFiles('apps/host/Package.swift', 'apps/host/Package.resolved', 'apps/host/Sources/**/*.swift', 'apps/host/Tests/**/*.swift', 'tools/sing/fetch_model.sh', 'tools/sing/model.env', 'tools/sing/package_model.sh') }}
           restore-keys: |
             host-build-${{ runner.os }}-
+      - name: Identify MLX shader cache
+        if: matrix.platform == 'host'
+        id: metal-key
+        run: echo "key=$(bash apps/host/Scripts/build-metal.sh --cache-key)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.platform == 'host'
+        id: metal-cache
+        with:
+          path: .cache/host-metal
+          key: host-metal-${{ runner.os }}-${{ steps.metal-key.outputs.key }}
+      - name: Build MLX shaders
+        if: matrix.platform == 'host' && steps.metal-cache.outputs.cache-hit != 'true'
+        run: |
+          cd apps/host
+          swift package resolve --force-resolved-versions
+          bash Scripts/build-metal.sh
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.platform == 'host' && steps.metal-cache.outputs.cache-hit != 'true'
+        with:
+          path: .cache/host-metal
+          key: host-metal-${{ runner.os }}-${{ steps.metal-key.outputs.key }}
       - name: Resolve CI release identity
         env:
           CHECKED_SHA: ${{ github.sha }}

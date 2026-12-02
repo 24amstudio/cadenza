@@ -5,7 +5,7 @@ import ApplicationServices
 /// window as the window moves or resizes, and it is hidden while any other app is frontmost.
 @MainActor
 final class VideoLyricsOverlay {
-    private let window: NSWindow
+    private let window: NSPanel
     private let container = NSView()
     private let label = NSTextField(labelWithString: "")
     private var observer: AXObserver?
@@ -14,7 +14,10 @@ final class VideoLyricsOverlay {
     private var activation: NSObjectProtocol?
 
     init() {
-        window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        window = NSPanel(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.isFloatingPanel = true
+        window.hidesOnDeactivate = false
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false

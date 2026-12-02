@@ -44,7 +44,7 @@ struct SettingsOutputPane: View {
                     }
                 }
             } header: {
-                Text("Mac output")
+                Text("Host output")
             } footer: {
                 Text("Music plays to the default output. Select an output to make it the default.")
             }
@@ -68,7 +68,7 @@ struct SettingsOutputPane: View {
                 Text("Wi-Fi subwoofer split")
             } footer: {
                 Text(
-                    "The Mac plays the low frequencies, and the Remote plays the high frequencies. A Remote can change "
+                    "The host plays the low frequencies, and the Remote plays the high frequencies. A Remote can change "
                         + "these settings too. Cadenza listens for two seconds of music to measure the room, with no test tone."
                 )
             }

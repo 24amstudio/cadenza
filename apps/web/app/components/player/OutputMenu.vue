@@ -119,7 +119,7 @@ const singSummary = computed(() => {
 
   if (singActive.value) return 'Vocals follow the level below.';
 
-  return 'Lowers the vocals in the song playing on this Mac.';
+  return 'Lowers the vocals in the song playing on this host.';
 });
 
 function toggleSing(): void {
@@ -202,9 +202,9 @@ watch(singFailed, (failed) => {
       <section
         v-if="outputs.length > 0"
         class="om-section"
-        aria-labelledby="output-mac"
+        aria-labelledby="output-host"
       >
-        <h3 id="output-mac" class="om-heading">Mac audio</h3>
+        <h3 id="output-host" class="om-heading">Host audio</h3>
         <div class="om-list">
           <button
             v-for="output in outputs"
@@ -286,7 +286,7 @@ watch(singFailed, (failed) => {
           </button>
         </div>
         <p v-if="videoOutput === 'cast_transmitter'" class="om-note">
-          Lyrics show on the active Cast receiver, not on the Host's Mac.
+          Lyrics show on the active Cast receiver, not on the Host.
         </p>
         <div class="om-row om-row-static">
           <span class="om-row-text">

@@ -84,7 +84,7 @@ struct ConnectionPreferenceSections: View {
     @ViewBuilder private var preferenceOptions: some View {
         Text("Balanced").tag(TransportPreference.balanced)
         Text("Lowest delay").tag(TransportPreference.latency)
-        Text("Save power on this Mac").tag(TransportPreference.hostEfficiency)
+        Text("Save power on this host").tag(TransportPreference.hostEfficiency)
         Text("Save power on Remotes").tag(TransportPreference.remoteEfficiency)
         Text("Most reliable").tag(TransportPreference.reliability)
     }

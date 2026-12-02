@@ -289,7 +289,7 @@ final class SingCoordinator {
     func enable(for occurrence: String) async throws {
         try checkOccurrence(occurrence)
         guard budgetAllowsInference() else {
-            throw SingAudioError.unavailable("Sing is paused while this Mac is under heavy thermal load.")
+            throw SingAudioError.unavailable("Sing is paused while this host is under heavy thermal load.")
         }
         onLifecycle?(.info, "sing.enable.started", "Sing enable started", ["occurrence_id": occurrence])
         guard session.status == "ready" else {

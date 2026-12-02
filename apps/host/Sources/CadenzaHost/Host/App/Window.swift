@@ -29,7 +29,7 @@ struct HostWindow: View {
                 set: { if $0 == nil { model.closePairing() } }
             )
         ) { item in
-            PairingSheet(invitation: item.invitation)
+            PairingSheet(invitation: item.invitation, pairingCode: model.pairingCode)
         }
     }
 }

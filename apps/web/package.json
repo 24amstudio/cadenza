@@ -1,6 +1,6 @@
 {
   "name": "@cadenza/remote-web",
-  "version": "0.4.6",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,6 +13,9 @@
     "test": "bun test tests"
   },
   "dependencies": {
+    "@noble/ciphers": "1.2.1",
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0",
     "@pinia/nuxt": "^1.0.3",
     "nuxt": "^4.6.4",
     "pinia": "^4.1.0",

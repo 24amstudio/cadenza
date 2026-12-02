@@ -6,7 +6,7 @@ import IOKit.pwr_mgt
 /// system sleep only, not display sleep.
 @MainActor
 final class SleepAssertion {
-    static let reason = "Cadenza Host keeps the Mac awake during playback and Remote control"
+    static let reason = "Cadenza Host keeps this host awake during playback and Remote control"
 
     private let idleTimeout: Duration
     private var assertionID: IOPMAssertionID = 0

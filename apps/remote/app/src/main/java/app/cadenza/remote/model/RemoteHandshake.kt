@@ -5,23 +5,27 @@ import app.cadenza.remote.CadenzaApplication
 import app.cadenza.remote.data.HostProfile
 import app.cadenza.remote.data.PairingInvitation
 import app.cadenza.remote.data.Wire
+import app.cadenza.remote.pairing.PairingKeyExchange
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.Base64
 
 class RemoteHandshake(
     private val app: CadenzaApplication,
     private val dispatcher: CoroutineDispatcher,
     private val name: () -> String,
 ) {
-    suspend fun frame(
+    internal suspend fun frame(
         invite: PairingInvitation?,
         profile: HostProfile?,
         pin: String? = null,
+        keyExchange: PairingKeyExchange? = null,
     ): JSONObject =
         if (invite != null || pin != null) {
             val pair = JSONObject().put("name", name())
             if (pin != null) pair.put("pin", pin) else pair.put("secret", requireNotNull(invite).secret)
+            keyExchange?.let { pair.put("key_exchange", Base64.getEncoder().encodeToString(it.publicKey)) }
             Wire.frame("pair").put(
                 "pair",
                 pair.put("remote_version", BuildConfig.VERSION_NAME),

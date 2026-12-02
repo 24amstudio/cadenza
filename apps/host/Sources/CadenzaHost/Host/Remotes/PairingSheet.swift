@@ -11,6 +11,7 @@ struct PairingSheetItem: Identifiable {
 
 struct PairingSheet: View {
     let invitation: PairingInvitation
+    let pairingCode: String?
     @Environment(\.dismiss) private var dismiss
     @State private var showingLargeCode = false
     private var pairingText: String? { PairingQRCode.text(for: invitation) }
@@ -28,6 +29,16 @@ struct PairingSheet: View {
                 Text("A regular camera opens " + webAddress).foregroundStyle(.secondary).textSelection(.enabled)
             }
             Text("\(invitation.host):\(invitation.port)").textSelection(.enabled)
+            if let pairingCode {
+                VStack(spacing: 6) {
+                    Text("Check this code on your Remote").font(.headline)
+                    Text(String(pairingCode.prefix(3)) + " " + String(pairingCode.suffix(3)))
+                        .font(.system(size: 40, weight: .semibold, design: .monospaced))
+                        .textSelection(.enabled)
+                        .accessibilityLabel("Pairing code " + pairingCode.map(String.init).joined(separator: " "))
+                    Text("Pair only if the code matches the one on your Remote.").foregroundStyle(.secondary)
+                }
+            }
             VStack(spacing: 6) {
                 Text("Pair over Bluetooth with this PIN").font(.headline)
                 Text(invitation.pin)

@@ -153,6 +153,7 @@ struct SessionStatus: Codable, Equatable, Sendable {
     var effective: EffectiveTransportDecision?
     var preference: TransportPreference?
     var constraints: TransportConstraints?
+    var thermal: String? = nil
 }
 
 enum TransportNegotiator {

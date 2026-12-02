@@ -8,10 +8,14 @@ import Observation
 final class HostEnergyMonitor {
     private(set) var budget: HostOperatingBudget
     @ObservationIgnored var onChange: ((HostOperatingBudget) -> Void)?
+    @ObservationIgnored var onThermalChange: ((HostThermalLevel) -> Void)?
     @ObservationIgnored private var tokens: [NSObjectProtocol] = []
+    @ObservationIgnored private var thermal: HostThermalLevel
 
     init() {
-        budget = HostBudgetPolicy.budget(for: Self.currentState())
+        let state = Self.currentState()
+        budget = HostBudgetPolicy.budget(for: state)
+        thermal = state.thermal
     }
 
     func start() {
@@ -38,7 +42,12 @@ final class HostEnergyMonitor {
     }
 
     private func refresh() {
-        let next = HostBudgetPolicy.budget(for: Self.currentState())
+        let state = Self.currentState()
+        if state.thermal != thermal {
+            thermal = state.thermal
+            onThermalChange?(state.thermal)
+        }
+        let next = HostBudgetPolicy.budget(for: state)
         guard next != budget else { return }
         budget = next
         onChange?(next)

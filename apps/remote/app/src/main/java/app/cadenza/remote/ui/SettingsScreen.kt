@@ -51,9 +51,11 @@ import app.cadenza.remote.model.RemoteState
 import app.cadenza.remote.model.checkHostUpdate
 import app.cadenza.remote.model.checkUpdates
 import app.cadenza.remote.model.dismissChangelog
+import app.cadenza.remote.model.hostPowerSummary
 import app.cadenza.remote.model.hostUpdateMessage
 import app.cadenza.remote.model.installHostUpdate
 import app.cadenza.remote.model.installing
+import app.cadenza.remote.model.setClipboardSyncEnabled
 import app.cadenza.remote.model.showChangelog
 import app.cadenza.remote.model.showError
 import app.cadenza.remote.tv.TvStageActivity
@@ -153,6 +155,7 @@ fun SettingsScreen(
                 NotificationsCard(model = model, state = state)
                 TasteCard(model = model, state = state)
                 VolumeRockerCard(model = model, state = state)
+                ClipboardCard(model = model, state = state)
                 TvStageReceiverCard()
                 BackgroundCard(model = model, state = state)
                 SupportUpdatesCard(model, state, installUpdate, onOpenDebug = { debugOpen = true })
@@ -232,7 +235,7 @@ private fun HostCard(
         modifier = modifier,
         icon = CadenzaIcon.MUSIC,
         title = "Cadenza Host",
-        supporting = "The Mac that controls Music for this Remote.",
+        supporting = "The host that controls Music for this Remote.",
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(state.profile?.name ?: "Not paired", style = MaterialTheme.typography.titleMedium)
@@ -329,7 +332,7 @@ private fun TvStageReceiverCard() {
     SettingsCard(
         icon = CadenzaIcon.MUSIC,
         title = "TV stage receiver",
-        supporting = "Turn this device into a full-screen Cadenza stage that plays Music from your Mac.",
+        supporting = "Turn this device into a full-screen Cadenza stage that plays Music from your host.",
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -382,6 +385,35 @@ private fun VolumeRockerCard(
 }
 
 @Composable
+private fun ClipboardCard(
+    model: RemoteModel,
+    state: RemoteState,
+) {
+    val hostName = state.profile?.name ?: "host"
+    SettingsCard(
+        icon = CadenzaIcon.BIDIRECTIONAL,
+        title = "Clipboard",
+        supporting = "Copy text between this phone and $hostName.",
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Share clipboard with $hostName", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "While Cadenza Remote is open on Wi-Fi, text copied here reaches $hostName, and text copied on $hostName is copied here.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Switch(
+                checked = state.clipboardSyncEnabled,
+                onCheckedChange = model::setClipboardSyncEnabled,
+                modifier = Modifier.semantics { contentDescription = "Share clipboard with $hostName" },
+            )
+        }
+    }
+}
+
+@Composable
 private fun TasteCard(
     model: RemoteModel,
     state: RemoteState,
@@ -425,6 +457,11 @@ private fun TransportCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TransportPathIndicator(state)
+        if (state.connected) {
+            hostPowerSummary(state.hostBatteryPercent, state.hostCharging, state.hostThermal)?.let { line ->
+                Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         Text("Connection mode", style = MaterialTheme.typography.labelLarge)
         ChoiceRow(
             options = listOf("lan" to "Wi-Fi / LAN", "ble" to "Bluetooth", "hybrid" to "Hybrid"),

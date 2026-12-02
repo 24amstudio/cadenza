@@ -5,6 +5,9 @@ import common from '../shared/protocol/v1/common.schema.json' with { type: 'json
 import state from '../shared/protocol/v1/state.schema.json' with { type: 'json' };
 import media from '../shared/protocol/v1/media.schema.json' with { type: 'json' };
 import browse from '../shared/protocol/v1/browse.schema.json' with { type: 'json' };
+import clipboard from '../shared/protocol/v1/clipboard.schema.json' with { type: 'json' };
+import status from '../shared/protocol/v1/status.schema.json' with { type: 'json' };
+import wifi from '../shared/protocol/v1/wifi.schema.json' with { type: 'json' };
 import session from '../shared/protocol/v1/session.schema.json' with { type: 'json' };
 import command from '../shared/protocol/v1/command.schema.json' with { type: 'json' };
 
@@ -17,6 +20,12 @@ ajv.addSchema(state);
 ajv.addSchema(media);
 
 ajv.addSchema(browse);
+
+ajv.addSchema(clipboard);
+
+ajv.addSchema(status);
+
+ajv.addSchema(wifi);
 
 const validateSession = ajv.compile(session);
 const validateCommand = ajv.compile(command);

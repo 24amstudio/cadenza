@@ -75,6 +75,10 @@ struct Frame: Codable, Sendable {
     // artist.motion.get names the artist whose Artist Details header wants a motion video.
     var artistName: String? = nil
     var variant: String? = nil
+    var clipboard: ClipboardSyncPayload? = nil
+    var wifiShare: WifiShareFrame? = nil
+    var pairChallenge: PairChallenge? = nil
+    var pairConfirm: PairConfirmation? = nil
 }
 
 struct RecommendationQuery: Codable, Sendable {

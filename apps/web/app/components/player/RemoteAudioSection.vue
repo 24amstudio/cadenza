@@ -35,7 +35,7 @@ const roomText = computed(() => {
     case 'measured':
       return 'Room measured';
     case 'needs_microphone':
-      return 'Allow microphone access on the Mac to measure the room';
+      return 'Allow microphone access on the host to measure the room';
     case 'failed':
       return 'The room measurement failed';
     default:
@@ -97,7 +97,7 @@ function setNumber(
       v-if="pureMode && audio.wifiAvailable"
       class="om-segmented"
       role="group"
-      aria-label="Mac output"
+      aria-label="Host output"
     >
       <button
         type="button"
@@ -105,7 +105,7 @@ function setNumber(
         :aria-pressed="audio.settings.streamMode === 'pure_transfer_exclusive'"
         @click="choose('pure_transfer_exclusive')"
       >
-        Mute Mac
+        Mute host
       </button>
       <button
         type="button"

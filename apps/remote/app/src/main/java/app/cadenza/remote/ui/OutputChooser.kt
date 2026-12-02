@@ -128,7 +128,7 @@ private fun OutputSheet(
         val thisMac = outputs.filter { it.transport != "airplay" }
         val airPlay = outputs.filter { it.transport == "airplay" }
         if (thisMac.isNotEmpty()) {
-            OutputSection("This Mac") {
+            OutputSection("This host") {
                 thisMac.forEach { output ->
                     val selected = output.isDefault && !receiving
                     OutputRow(output.name, if (selected) "Playing here" else null, selected, enabled) {

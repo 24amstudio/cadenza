@@ -204,6 +204,7 @@ export interface Welcome {
   hostEpoch: string;
   remoteId: string;
   token: string | null;
+  sealedToken?: string | null;
   hostTimeMs: number;
   capabilities: string[];
   // The Host's version name and build number, when it reports them.

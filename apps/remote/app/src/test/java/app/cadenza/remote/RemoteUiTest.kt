@@ -65,6 +65,7 @@ import app.cadenza.remote.data.LyricDocument
 import app.cadenza.remote.data.LyricLine
 import app.cadenza.remote.data.SingSession
 import app.cadenza.remote.data.Song
+import app.cadenza.remote.model.CLIPBOARD_SYNC_ENABLED
 import app.cadenza.remote.model.DebugLogEntry
 import app.cadenza.remote.model.RemoteModel
 import app.cadenza.remote.model.RemoteState
@@ -242,7 +243,7 @@ class RemoteUiTest {
                 ?.queue
                 ?.map { it.id }
         compose.onAllNodesWithText("Sing along").assertCountEquals(0)
-        navigate("Home")
+        navigate("Music")
         compose.onRoot().performKeyInput { pressKey(Key.Tab) }
         compose.onNodeWithContentDescription("Lyrics").performSemanticsAction(SemanticsActions.RequestFocus)
         compose
@@ -356,6 +357,7 @@ class RemoteUiTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent { CadenzaApp(model, installUpdate = {}) }
         compose.waitUntil(5_000) { model.state.value.loaded }
+        navigate("Music")
         compose.onNodeWithText("Lyrics").performClick()
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("Lyrics").assertIsSelected()
@@ -381,7 +383,8 @@ class RemoteUiTest {
     fun lyricsModeUsesDarkSystemTheme() {
         seedProfile()
         openApp()
-        compose.onNodeWithContentDescription("Lyrics").performClick()
+        compose.onNodeWithContentDescription("Lyrics").performScrollTo().performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Synchronization paused.").assertIsDisplayed()
         capture("integrated-lyrics-tablet-dark")
     }
@@ -392,7 +395,7 @@ class RemoteUiTest {
         val song = Song("catalog", "9876", "Offline favorite", "Synthetic artist", "Album", 180_000)
         app.library.setFavorite(song, true)
         openApp()
-        compose.onNodeWithText("Library").assertIsDisplayed()
+        compose.onNode(hasText("Library") and !isSelectable()).assertIsDisplayed()
         compose.onAllNodesWithText("Now playing").assertCountEquals(1)
         compose.onNodeWithText("Favorites · 1").performClick()
         compose.onNodeWithText("Offline favorite").performClick()
@@ -426,8 +429,8 @@ class RemoteUiTest {
         compose.onNodeWithText("Favorites · 1").performClick()
         compose.onNodeWithText("Offline favorite").performClick()
         compose.onNodeWithContentDescription("Remove from Favorites").assertIsDisplayed()
-        navigate("Settings")
-        navigate("Home")
+        navigate("Devices & Settings")
+        navigate("Music")
         compose.onNodeWithContentDescription("Remove from Favorites").assertIsDisplayed()
         capture("favorites-phone")
     }
@@ -436,7 +439,7 @@ class RemoteUiTest {
     fun nameAndThemePreferencesPersistAndUseVisibleFeedback() {
         seedProfile()
         openApp()
-        navigate("Settings")
+        navigate("Devices & Settings")
         capture("settings-revamp-tablet")
         compose.onNodeWithText("Remote name").performTextReplacement("Bedroom tablet")
         compose.onNodeWithText("Dark", substring = false).performClick()
@@ -463,6 +466,20 @@ class RemoteUiTest {
         } else {
             compose.onNode(isDialog()).assertIsDisplayed()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-mdpi")
+    fun clipboardSyncCanBeSwitchedOffFromSettings() {
+        seedProfile()
+        openApp()
+        navigate("Devices & Settings")
+        compose.onNodeWithContentDescription("Share clipboard with", substring = true).performScrollTo()
+        capture("clipboard-sync-phone-on")
+        compose.onNodeWithContentDescription("Share clipboard with", substring = true).performClick()
+        compose.waitUntil(5_000) { !model.state.value.clipboardSyncEnabled }
+        compose.waitUntil(5_000) { app.settings.getString(CLIPBOARD_SYNC_ENABLED, null) == "false" }
+        capture("clipboard-sync-phone-off")
     }
 
     @Test
@@ -522,11 +539,13 @@ class RemoteUiTest {
     fun searchKeepsEnteredTextAndSourceWhenReturningFromSettings() {
         seedProfile()
         openApp()
+        navigate("Music")
         navigate("Search")
         compose.onNodeWithText("Song, artist, or album").performTextInput("A saved search")
         compose.onNodeWithText("Host library").performClick()
-        navigate("Settings")
+        navigate("Devices & Settings")
         compose.onNodeWithText("Change this setting in Cadenza Host.").performScrollTo().assertIsDisplayed()
+        navigate("Music")
         navigate("Search")
         compose.onNodeWithText("A saved search").assertIsDisplayed()
         compose.onNodeWithText("Host library").assertIsSelected()
@@ -557,6 +576,7 @@ class RemoteUiTest {
                     correctedResults = listOf(corrected),
                 )
         }
+        navigate("Music")
         navigate("Search")
         compose.onNodeWithText("Also showing songs for \"${corrected.title}\"").assertIsDisplayed()
         compose.onNodeWithText("Best match").assertIsDisplayed()
@@ -576,6 +596,7 @@ class RemoteUiTest {
                     recentSearches = listOf("akad payung"),
                 )
         }
+        navigate("Music")
         navigate("Search")
         compose.onNodeWithText("Song, artist, or album").performTextInput("akad")
         compose.onNodeWithText("Recent search").assertIsDisplayed()
@@ -601,7 +622,8 @@ class RemoteUiTest {
             )
         }
         openApp()
-        navigate("Analytics")
+        navigate("Music")
+        navigate("Library")
         // Waiting on rendered semantics also drains main-looper continuations after SQLite IO.
         compose.waitUntil(5_000) { compose.onAllNodesWithText("My Cadenza History").fetchSemanticsNodes().size == 1 }
         assertEquals(1, model.state.value.statistics.size)
@@ -823,11 +845,11 @@ class RemoteUiTest {
         seedProfile(playing = true)
         openApp()
         assertTrue(viewsKeepingScreenOn().isNotEmpty())
-        navigate("Settings")
+        navigate("Devices & Settings")
         assertEquals(0, compose.onAllNodes(hasContentDescription("Music volume")).fetchSemanticsNodes().size)
         assertEquals(emptyList<String>(), viewsKeepingScreenOn())
-        navigate("Home")
-        compose.onNodeWithContentDescription("Lyrics").performClick()
+        navigate("Music")
+        compose.onNodeWithContentDescription("Lyrics").performScrollTo().performClick()
         assertTrue(viewsKeepingScreenOn().isNotEmpty())
         // The outgoing surface finishes its exit animation after Lyrics has claimed the window.
         compose.mainClock.advanceTimeBy(1_000)
@@ -923,6 +945,7 @@ class RemoteUiTest {
     private fun openApp(
         fontScale: Float = 1f,
         keyboard: Boolean = false,
+        hub: Boolean = false,
     ) {
         createModel()
         compose.setContent {
@@ -936,6 +959,10 @@ class RemoteUiTest {
         }
         compose.waitUntil(5_000) { model.state.value.loaded }
         compose.waitForIdle()
+        if (!hub && model.state.value.profile != null) {
+            navigate("Music")
+            compose.waitForIdle()
+        }
     }
 
     private fun createModel() {

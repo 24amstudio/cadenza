@@ -17,6 +17,20 @@ struct PairRequest: Codable, Sendable {
     var name: String
     var heartbeat: Bool? = nil
     var remoteVersion: String? = nil
+    var keyExchange: String? = nil
+}
+
+struct PairChallenge: Codable, Sendable {
+    var hostPublicKey: String
+}
+
+struct PairConfirmation: Codable, Sendable {
+    var confirmation: String
+}
+
+struct PendingPairing {
+    let handshake: PairingHandshake
+    let name: String
 }
 
 struct PairingInvitation: Codable, Sendable {

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cadence:protocol:v1:clipboard",
+  "if": {
+    "type": "object",
+    "properties": { "type": { "const": "clipboard.sync" } },
+    "required": ["type"]
+  },
+  "then": {
+    "type": "object",
+    "required": ["clipboard"],
+    "properties": { "clipboard": { "$ref": "#/$defs/clip" } }
+  },
+  "$defs": {
+    "clip": {
+      "type": "object",
+      "required": [
+        "clip_id",
+        "origin_device_id",
+        "sha256",
+        "mime_type",
+        "encoding",
+        "payload",
+        "timestamp_ms"
+      ],
+      "properties": {
+        "clip_id": { "$ref": "urn:cadence:protocol:v1:common#/$defs/uuid" },
+        "origin_device_id": {
+          "$ref": "urn:cadence:protocol:v1:common#/$defs/uuid"
+        },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "mime_type": { "enum": ["text/plain", "image/webp", "image/png"] },
+        "encoding": { "enum": ["utf8", "webp_base64", "png_base64"] },
+        "payload": { "type": "string", "maxLength": 2796204 },
+        "timestamp_ms": {
+          "$ref": "urn:cadence:protocol:v1:common#/$defs/counter"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "mime_type": { "const": "text/plain" } },
+            "required": ["mime_type"]
+          },
+          "then": {
+            "properties": {
+              "encoding": { "const": "utf8" },
+              "payload": { "type": "string", "maxLength": 262144 }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "mime_type": { "const": "image/webp" } },
+            "required": ["mime_type"]
+          },
+          "then": {
+            "properties": {
+              "encoding": { "const": "webp_base64" }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "mime_type": { "const": "image/png" } },
+            "required": ["mime_type"]
+          },
+          "then": {
+            "properties": {
+              "encoding": { "const": "png_base64" }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    }
+  }
+}

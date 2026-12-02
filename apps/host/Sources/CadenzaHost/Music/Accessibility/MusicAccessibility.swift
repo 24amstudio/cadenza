@@ -85,7 +85,7 @@ final class MusicAccessibility {
             throw CadenzaError.failure("music_permission", "Allow Cadenza Host in Privacy & Security → Accessibility.")
         }
         guard !ScreenLock.isLocked else {
-            throw CadenzaError.failure("music_locked", "The Mac is locked. Unlock it to use Music's interface.")
+            throw CadenzaError.failure("music_locked", "The host is locked. Unlock it to use Music's interface.")
         }
         guard let pid = runningMusic() else {
             throw CadenzaError.failure("music_unavailable", "Music is not running. Open Music, then try again.")

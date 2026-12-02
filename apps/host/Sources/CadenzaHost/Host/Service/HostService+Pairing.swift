@@ -15,6 +15,8 @@ extension HostService {
             // A QR code opens the browser Remote only when this build has its page to serve.
             webPort: configuration.webEnabled && Self.bundledWebRoot != nil ? Int(configuration.webPort) : nil
         )
+        pendingPairings.removeAll()
+        onPairingCode?(nil)
         self.invitation = invitation
         invitationDeadline = monotonicMs() + 300_000
         invitationPinDeadline = monotonicMs() + Self.pinLifetimeMs
@@ -48,6 +50,8 @@ extension HostService {
         pinRotation?.cancel()
         pinRotation = nil
         invitation = nil
+        pendingPairings.removeAll()
+        onPairingCode?(nil)
         onInvitationChanged?(nil)
     }
 

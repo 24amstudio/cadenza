@@ -478,7 +478,7 @@ final class QueueCoordinator {
     }
 
     func execute(_ command: Frame, actor: String) async throws -> Frame {
-        try await withCheckedThrowingContinuation { continuation in
+        return try await withCheckedThrowingContinuation { continuation in
             guard waiting.count < 16 else {
                 continuation.resume(
                     throwing: CadenzaError.failure("busy", "The command queue is full. Retry with current state."))
@@ -673,7 +673,7 @@ final class QueueCoordinator {
                     throw CadenzaError.failure("output_unavailable", "That audio output is not connected.")
                 }
                 guard AudioOutputs.defaultUID() == uid else {
-                    throw CadenzaError.failure("outcome_unknown", "The Mac has not confirmed the new audio output.")
+                    throw CadenzaError.failure("outcome_unknown", "The host has not confirmed the new audio output.")
                 }
             } else if action.kind == "library.favorite", let song = action.song, let favorite = action.enabled {
                 try await music.setFavorite(song, favorite: favorite)

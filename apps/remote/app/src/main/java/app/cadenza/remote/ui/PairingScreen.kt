@@ -35,12 +35,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import app.cadenza.remote.model.RemoteModel
 import app.cadenza.remote.model.RemoteState
+import app.cadenza.remote.model.cancelPairingCode
+import app.cadenza.remote.model.confirmPairingCode
 import app.cadenza.remote.model.pairBluetooth
 import app.cadenza.remote.model.showError
 
@@ -84,6 +89,9 @@ fun PairingScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             PairingHeader(state)
+            state.pairingCode?.let { code ->
+                PairingCodeCard(code = code, onMatch = model::confirmPairingCode, onMismatch = model::cancelPairingCode)
+            }
             if (pairingPending) PairingPendingSurface()
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -209,6 +217,34 @@ fun PairingScreen(
 }
 
 @Composable
+private fun PairingCodeCard(
+    code: String,
+    onMatch: () -> Unit,
+    onMismatch: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Compare this code with your host", style = MaterialTheme.typography.titleMedium)
+            Text(
+                code.take(3) + " " + code.drop(3),
+                style = MaterialTheme.typography.displaySmall,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.semantics { contentDescription = "Pairing code " + code.toList().joinToString(" ") },
+            )
+            Text("Pair only if the same six digits appear on the host.", style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onMismatch) { Text("Different") }
+                Button(onClick = onMatch) { Text("Codes match") }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PairingPendingSurface() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -264,7 +300,7 @@ private fun PairingHeader(state: RemoteState) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("Pair with Cadenza Host", style = MaterialTheme.typography.headlineMedium)
             Text(
-                "Connect to the Mac that controls Music.",
+                "Connect to the host that controls Music.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

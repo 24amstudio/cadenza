@@ -22,7 +22,10 @@ final class MusicObservation {
         wakeToken = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.schedule(refresh) }
+            Task { @MainActor in
+                DarkWakePromotion.shared.noteWake()
+                self?.schedule(refresh)
+            }
         }
         screenLockToken = DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main

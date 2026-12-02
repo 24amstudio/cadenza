@@ -3,6 +3,7 @@ import Foundation
 extension HostService {
     /// Commands other than Sing. Cast and karaoke settings are handled here, and every other command goes to the queue.
     func executeOtherCommand(_ frame: Frame, actor: String) async throws -> Frame {
+        DarkWakePromotion.shared.promoteForPlayback(kind: frame.action?.kind)
         guard let action = frame.action, Self.settingKinds.contains(action.kind) else {
             return try await queue.execute(frame, actor: actor)
         }
@@ -173,7 +174,7 @@ extension HostService {
 
     private func setVideoOutput(_ action: CommandAction) throws {
         guard let raw = action.videoOutput, let target = VideoOutputTarget(rawValue: raw) else {
-            throw CadenzaError.failure("invalid_command", "Choose the Mac or a Cast device for the lyrics.")
+            throw CadenzaError.failure("invalid_command", "Choose the host or a Cast device for the lyrics.")
         }
         publishedState.setVideoOutputTarget(target)
     }

@@ -60,6 +60,14 @@ Portable checks include strict development-script analysis, lint with warnings t
 
 The strict interpretation that every operation must successfully finish within one second remains a platform feasibility limit. Native queue control, lyric cache access, AutoMix state, live quality indicators, and updates all need proof on the target devices before their support can be claimed.
 
+## Version 0.5.0 status
+
+Built and checked locally. Clipboard sync has not run between a real Mac and phone, and [docs/agents/VALIDATION.md](docs/agents/VALIDATION.md) records what each check covers and what the rest of the 0.5.0 PRD still needs.
+
+- Text copied on the Mac reaches an open Android Remote over the local Wi-Fi network, and text copied on the Remote reaches the Mac's clipboard. Password-manager items on the Mac and sensitive clips on Android are not sent.
+- Android lets an app write the clipboard only in the foreground, so text received while the Remote is closed is copied when you open it.
+- The pairing model, Wi-Fi sharing, Bluetooth clipboard, and the Phase 5 interface are not built yet.
+
 ## Version 0.4.5 status
 
 Built and checked locally. The stream has not run on a Mac with live Music or on a Remote with real speakers, and [docs/agents/VALIDATION.md](docs/agents/VALIDATION.md) records what each check covers.

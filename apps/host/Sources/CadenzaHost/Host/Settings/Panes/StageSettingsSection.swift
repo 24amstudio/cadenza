@@ -35,7 +35,7 @@ struct StageSettingsSection: View {
                 Text("Cadenza Web is not included in this build, so the TV address is unavailable.")
                     .foregroundStyle(.secondary)
             } else if model.configuration.webEnabled {
-                Text("Connect this Mac to a network to show the TV address.")
+                Text("Connect this host to a network to show the TV address.")
                     .foregroundStyle(.secondary)
             } else {
                 Text("Turn on Cadenza Web in Network settings, then restart Cadenza Host, to show the TV address.")

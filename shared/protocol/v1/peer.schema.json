@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cadence:protocol:v1:peer",
+  "$defs": {
+    "peerSession": {
+      "type": "object",
+      "required": [
+        "peerId",
+        "displayName",
+        "ed25519PublicKey",
+        "discoveryKey",
+        "wifiMacAddresses",
+        "trustRole",
+        "pairedAtMs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "peerId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ed25519PublicKey": {
+          "type": "string",
+          "minLength": 44,
+          "maxLength": 44
+        },
+        "discoveryKey": { "type": "string", "minLength": 24, "maxLength": 24 },
+        "wifiMacAddresses": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "pattern": "^([0-9a-f]{2}:){5}[0-9a-f]{2}$"
+          }
+        },
+        "trustRole": { "enum": ["controller", "observer"] },
+        "pairedAtMs": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "hostReachability": {
+      "type": "object",
+      "required": [
+        "ipv4",
+        "ipv6LinkLocal",
+        "wsPort",
+        "ssidSha256",
+        "hostVersion",
+        "isAsleep"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ipv4": { "type": ["string", "null"], "maxLength": 15 },
+        "ipv6LinkLocal": { "type": ["string", "null"], "maxLength": 45 },
+        "wsPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "ssidSha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "hostVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "isAsleep": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -163,6 +163,8 @@ Release keys must be backed up securely and excluded from source control and app
 
 - **C06:** The Wi-Fi Remote audio stream (v0.4.5) runs on `/cast/live?role=remote_audio` of the Web listener. Its first message is a handshake with the Remote's paired token, and a BLE or unpaired connection gets no audio. Pure Transfer sends bit-exact full-range stereo, and the crossover sends the Host sub and the Remote mains with `LR4` filters. Both use the binary frames in `shared/protocol/README.md`, and no Remote command travels on that socket. The Host stops the stream when the socket closes, the link stalls, or the Remote falls back to Bluetooth, and Music returns to the Mac.
 
+- **C07:** Clipboard sync (v0.5.0) is the additive `clipboard.sync` session message, carried over Wi-Fi only. The Host advertises `clipboard.sync` in its welcome capabilities, and a Remote that does not know the message ignores it.
+
 ## Cadenza evolution requirements
 
 The goalset is normative for this evolution. Preserve stable installed IDs, Keystore/Keychain identities, SQLite filenames, protocol URNs and discovery identifiers as documented in [COMPATIBILITY.md](docs/agents/COMPATIBILITY.md); human-facing/source names become Cadenza.

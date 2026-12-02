@@ -2,6 +2,20 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.5.0",
+      "build": 16,
+      "changes": [
+        "Copies text between the host and an Android Remote over the local Wi-Fi network, in both directions, while the Remote is open.",
+        "Skips passwords and other items that password managers mark as concealed, transient, or auto-generated, so they stay on the host.",
+        "Skips clips that Android marks as sensitive, so a password copied on the phone does not reach the host.",
+        "Shows a notice that names the host when text arrives while the Remote is open. Text that arrives while the Remote is closed is copied when you open it.",
+        "Does not send a copied item back to the device it came from, so the same text does not bounce between the host and the phone.",
+        "Adds a Share clipboard switch to the Host's General settings and to the Remote's settings. When it is off, neither side sends or copies text.",
+        "Shows the host's battery level and thermal pressure on the Android Remote's connection settings and on the web Remote's link, while connected.",
+        "Shows each connected Remote's battery and link quality in the host's menu-bar menu, and sends the host's battery and thermal pressure to Remotes."
+      ]
+    },
+    {
       "version": "0.4.6",
       "build": 15,
       "changes": [

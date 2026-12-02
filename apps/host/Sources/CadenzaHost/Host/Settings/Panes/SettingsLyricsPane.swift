@@ -15,13 +15,13 @@ struct SettingsLyricsPane: View {
                 Toggle("Find lyrics online when Music has none", isOn: model.committedBinding(\.lyricsProviderEnabled))
             } footer: {
                 Text(
-                    "Sends the song's title, artist, album, and duration to LRCLIB over HTTPS. Results are cached on this Mac and shared with Remotes."
+                    "Sends the song's title, artist, album, and duration to LRCLIB over HTTPS. Results are cached on this host and shared with Remotes."
                 )
             }
 
             Section {
                 Picker("Show karaoke lyrics on", selection: karaokeOutput) {
-                    Text("This Mac").tag(VideoOutputTarget.hostDisplay)
+                    Text("This host").tag(VideoOutputTarget.hostDisplay)
                     Text("Cast device").tag(VideoOutputTarget.castTransmitter)
                 }
             } header: {
@@ -75,8 +75,8 @@ struct SettingsLyricsPane: View {
             return "This build does not include Cadenza Web, so the Sing window cannot open. "
                 + "Lyrics still show on a Cast device."
         }
-        return "This Mac shows lyrics in a full-screen Sing window, or over a music video. "
-            + "Starting Sing selects This Mac."
+        return "This host shows lyrics in a full-screen Sing window, or over a music video. "
+            + "Starting Sing selects This host."
     }
 
     @ViewBuilder private var translationStatusLine: some View {

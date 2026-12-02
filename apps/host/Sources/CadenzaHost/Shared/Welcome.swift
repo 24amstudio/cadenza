@@ -6,6 +6,7 @@ struct Welcome: Codable, Sendable {
     var hostEpoch: String
     var remoteId: String
     var token: String? = nil
+    var sealedToken: String? = nil
     var hostAddress: String? = nil
     var hostPort: Int? = nil
     // The Cadenza Web socket's port on hostAddress. It is present only while the Host runs that listener.
@@ -29,6 +30,6 @@ struct Welcome: Codable, Sendable {
         "lyrics.music-cache", "lyrics.english-translation", "analytics", "updates.signed", "queue.play-next",
         "lyrics.lrclib", "artwork.host-cache", "motion.host-cache", "search.suggest", "remote.configure",
         "state.heartbeat", "recommendations.cree",
-        "host.update", "library.browse", "playback.modes",
+        "host.update", "library.browse", "playback.modes", "clipboard.sync",
     ]
 }

@@ -1,6 +1,81 @@
 # Cadenza validation
 
-Cadenza's current working tree declares visible version 0.4.6 and internal build 15, following the user's explicit request to bump the release. Version 0.4.5 was built as build 14, and its record is kept as history below. macOS runtime behavior and target-device evidence remain unverified locally.
+Cadenza's current working tree declares visible version 0.5.0 and internal build 16, following the user's explicit request to bump the release. Version 0.4.6 was built as build 15, and its record is kept as history below. macOS runtime behavior and target-device evidence remain unverified locally.
+
+## Host status, host wording, and the Host menu (0.5.0)
+
+- Host status: `session.status` from the Host now carries its own battery (`power`: `battery_percent`, `charging`, `source`) when the Mac has a battery, and its thermal pressure (`thermal`: `nominal`, `fair`, `serious`, or `critical`). The Host sends it every 15 seconds and again on each thermal change. The `status` object moved to `v1/status.schema.json`, because `session.schema.json` was at its 1,000-line limit.
+- Host menu: the menu-bar Cadenza menu shows the Host's battery and thermal pressure, and each connected Remote's battery and link quality. Link quality is Excellent, Good, Fair, or Poor, from round-trip time and loss, with Wi-Fi or Bluetooth named. I read "the Cadenza menu on the top bar" as the menu-bar icon menu, not the macOS app menu.
+- Android Remote: the connection card in Settings shows the Host's battery and thermal pressure while the Remote is connected.
+- Wording: user-facing text now says "host" or the host's name where it said "Mac". That covers the Host, the Android Remote, the web UI, and the 0.5.0 changelog. Older changelog entries and code comments still say "Mac", and `macOS` and hardware terms are unchanged.
+- Web Remote: the link area shows the host's battery and thermal pressure while connected. `stores/host.ts` was at its 1,000-line limit, so the releaseTarget helper and its volume settle constant moved to `lib/host/optimisticTarget.ts`, and the client's timing constants moved to `lib/host/clientTiming.ts`. That makes room for the host-status wiring, which is in `lib/host/hostStatus.ts`.
+
+Checks on the final run: `node tools/check.mjs` exited 0. It covers the portable checks (94 tests), the Host (448 Swift Testing tests in 112 suites, and 73 XCTest tests with 1 release-only skip), and the Remote (unit tests and ktlint). The web suite passed 369 of 369 tests across 61 files. The new Host summary tests are in `HostStatusSummaryTests`. One earlier Host run failed in `MotionTranscoderSizeTests`, in a pixel-buffer allocation (`try #require(buffer)`) that can fail under load. That test passed when run alone and again in the full gate, so it is a timing flake, not a regression from this change.
+
+Not verified: the battery reader on a real MacBook. A desktop Mac without a battery returns no battery, and the parser is tested with a synthetic battery reading only. The link-quality thresholds have not been checked on a real Wi-Fi or Bluetooth link. The Host menu and the Android connection card have no screenshots from this round.
+
+## User decisions on the open PRD items (0.5.0)
+
+- Pairing (Phase 1): replace the QR-only, no-key model with the PRD's PeerSession, X25519 key exchange, and 6-digit PIN. Migration of Remotes that are already paired is pending.
+- Wi-Fi sharing (Phase 2): approved. The Host may request Location permission for CoreWLAN, and Wi-Fi passwords may be sent over BLE, encrypted with the new peer session key. Waits on the pairing change.
+- Shortcuts (Phase 3): AppleScript only. No Shortcuts code exists, and none will be added. The Music bridge already uses AppleScript.
+- Android TV video (Phase 4): local files only. The Android TV code has no catalog or FairPlay video path, and none will be added.
+- HarmonyOS (Phase 5): pending clarification of "only HarmonyOS 4 target".
+
+## Clipboard sync and the 0.5.0 version (0.5.0)
+
+Implemented against `cadenza_v0_5_0_unified_prd.md`. This change covers Phase 0 and the text half of Phase 2. The rest of the PRD is not built, and the decisions it needs are listed under "PRD items not built".
+
+Built and checked here (macOS 27, Swift 6.4.2, Node 26.13, Bun 1.4.4, Gradle 9.9.3 with the Android SDK at `~/Library/Android/sdk`):
+
+- Version: `shared/version.properties` is 0.5.0, build 16. `Info.plist`, `apps/web/package.json`, the root `package.json`, and the changelog head agree. `tests/version-sync.test.mjs` checks that.
+- Protocol: `clipboard.sync` is a session message in `v1/session.schema.json`, and its payload is `v1/clipboard.schema.json`. `tests/clipboardSync.test.mjs` checks valid frames and refusals.
+- Host: `Clipboard/` holds the payload, the loop-prevention ring, and the pasteboard monitor. `Host/Service/HostService+Clipboard.swift` routes the frames. `ClipboardSyncTests` has 6 tests.
+- Remote: `clipboard/` holds the digest ring, the frame codec, the clipboard port, and the sync controller. `RemoteModel` and `MainActivity` wire them in. `ClipboardSyncTest` has 8 JVM tests, and `RemoteUiTest` has a phone test for the switch.
+- `node tools/check.mjs --portable` passed 92 of 92 tests, which includes the 3 new schema tests and the Prettier check.
+- `bash apps/host/Scripts/check.sh` passed: strict `swift format lint`, 443 Swift Testing tests in 111 suites, and 73 XCTest tests with 1 release-only skip and 0 failures.
+- Remote: `bash apps/remote/check.sh` passed on its second run. That run covered ktlint, 316 unit tests in debug and 316 in release with 0 failures, lint, and compilation. The first run failed once in `RemoteUiTest.nameAndThemePreferencesPersistAndUseVisibleFeedback`, which waits five seconds for the changelog comparison to reach GitHub. The test passed when rerun alone, so this was a timing flake, not a regression.
+- `node tools/check.mjs` passed on its final run, covering the portable checks, the Host checks, and the Remote checks. Its first run failed while Gradle downloaded `kotlin-compiler` from `dl.google.com`, a connection reset in the sandbox, not a code failure.
+
+Decisions that differ from the PRD, each for a stated reason:
+
+- The protocol stays `version: 1`. The PRD's `PROTOCOL_VERSION = "0.5.0"` names the app version. A major bump would break every shipped Remote, and protocol changes here must be additive.
+- Bonjour stays `_cadence._tcp`, and the schema URN stays `urn:cadence:*`. AGENTS names both as stable wire identities.
+- The message is `clipboard.sync`, dotted like the other session messages, not `CLIPBOARD_SYNC`.
+- Text only: `text/plain` in `utf8`. Image clips, `text/uri-list`, and Bluetooth clipboard (16 KB zlib) are not built. The Host refuses clipboard frames that arrive over Bluetooth.
+- Android 10 and later let an app write the clipboard only while it is in the foreground. A clip that arrives while the Remote is closed waits and is copied when the app opens. The PRD's silent background write is not possible on Android.
+- The Remote shows "Copied from Mac" as a toast, because AGENTS requires routine feedback to use toasts rather than an inline pill.
+- The Host does not use Shortcuts.app, because AGENTS forbids it.
+- Phase 0 items that were already true: no `Pairing A/B` or `Reconnect` state exists in `shared/protocol`, so nothing was removed. The Cast default is `CC1AD845` (`defaultMediaReceiverAppId`) with no custom receiver URL. The optional web-loader app ID is read from settings and defaults to unset.
+- Decisions received: HarmonyOS needs no separate ArkTS app, because HarmonyOS 4 is Android-based and the Android Remote is the target. Remotes paired under the QR model keep working until they re-pair, and the new pairing model applies to new pairings. The web Remote now shows the host's battery and thermal pressure, as the user asked.
+- Pairing replacement, first slice: the Host has the X25519 key exchange and the 6-digit code (`Security/PairingKeyExchange.swift`), and the handshake (`Security/PairingHandshake.swift`). Both sides derive the same session key and code. The Remote's confirmation is an HMAC over the transcript, and the Host refuses an interposed key or a confirmation for the other role. The token is sealed with ChaChaPoly under the session key. Seven Swift tests cover these. The Remote's own confirmation is computed in the tests, not on a device.
+- Android X25519 library, chosen by the agent because the user asked for it to be decided here: BouncyCastle (`org.bouncycastle:bcprov`, MIT). The Android minimum is 31, and the platform's X25519 needs API 33. Tink would add protobuf for one primitive, so it is not used. The dependency is not added yet, because nothing uses it until the Android side is built.
+- Host wiring, done: `pair` with `key_exchange` gets `pair.challenge`, `pair.confirm` completes the pairing, and the `welcome` carries `sealed_token`. `HostService+Authentication.swift` now holds device authentication, moved out of `HostService.swift` to keep both files under the line limit. `pairingKeyExchange.test.mjs` covers the schema.
+- Host code screen, done: while a key-exchange pairing waits for its confirmation, the pairing sheet shows the 6-digit code under "Check this code on your Remote". The code clears when the confirmation arrives or the sheet closes. It is built and unit-tested, and it has no screenshot yet. The Android and web Remotes send the key exchange, so the Host shows the code for both.
+- Android side, done: the Remote adds `pair.challenge` handling, a code card on the pairing screen with "Codes match" and "Different", and opens the `sealed_token` in `welcome`. The X25519 core uses BouncyCastle (`bcprov-jdk18on` 1.87). Three JVM tests pin the Swift vector: the same code, session key, and confirmation MAC, plus interposed-key and token-open checks. The Remote state flow is not exercised on a device, and the code card has no screenshot yet.
+- Web pairing, done: `apps/web/app/lib/host/pairingKeyExchange.ts` is the browser key exchange, built on audited `@noble/curves` 1.9.1, `@noble/hashes` 1.8.0 and `@noble/ciphers` 1.2.1, because WebCrypto X25519 is unavailable over the LAN's plain HTTP. `pairingFlow.ts` holds the exchange state. `client.ts` sends the key, `PairingCodeCheck.vue` shows the code, "Codes match" sends `pair.confirm`, and "Different" fails the pairing. Artwork response handling moved to `artworkResponses.ts` to keep `client.ts` under its 1,000-line limit (it is now 929 lines). Checks run: web lint, web typecheck, and all 376 bun tests (including 2 new PairingExchange tests) pass; `node tools/check.mjs --portable` passes 96 of 96. Unverified: no live Host pairing run in a browser. Known defect: a web pairing failure in a Bluetooth-capable browser opens the Bluetooth failure dialog (`applyPhase` in `stores/host.ts`), so a code mismatch shows the Bluetooth title. Fix after a device check.
+- Not built yet: screenshots of the Host sheet, the web code card, and the Remote code card. The QR payload stays as it is, because the flow uses the same secret and address. Remotes paired before the change keep their tokens.
+- The sharing switch is a Host General setting stored in `UserDefaults` (`shareClipboardWithRemotes`, on by default), and the Remote has the same switch in Settings. Keeping it in `UserDefaults` lets the Host's monitor read it live, without a restart. Its copies made while the switch is off are never sent, even after it is turned back on.
+- No Quick Settings "Sync Clip" tile yet.
+- `session.schema.json` is at its 1,000-line limit, so the clipboard payload is a separate module, `clipboard.schema.json`.
+
+Not verified. None of these counts as passed:
+
+- A real Mac clipboard with 1Password, Bitwarden, and Apple Passwords. The tests use a private pasteboard that carries the same marker types.
+- Android clipboard access on a device, including the sensitive-clip flag on Android 13 and later.
+- A Wi-Fi round trip between a real Mac and a phone in both directions, and the relay to a second Remote.
+- The battery and CPU cost of the 250 ms pasteboard poll while a Remote is connected. AGENTS requires measurement on a device, which has not been done.
+- The background pending path on a device.
+- The Host's Share clipboard switch. It has no screenshot, and it has not been run on a Mac. The Remote's switch has Robolectric screenshots at phone width, `dist/evidence/clipboard-sync-phone-on.png` and `clipboard-sync-phone-off.png`. They use synthetic data and do not show a device.
+
+PRD items not built, and the decision each one needs:
+
+- Phase 1 pairing (`PeerSession`, X25519 exchange, 6-digit PIN, rolling BLE tag, `HOST_REACHABILITY`). AGENTS requires QR-only pairing and forbids keys in the invitation, and the protocol already has a 4-digit Bluetooth PIN. Decide whether to keep the current model or replace it.
+- Phase 2 Wi-Fi sharing. CoreWLAN scanning on macOS 14 and later needs Location permission, which AGENTS says the Host does not request. Sending Wi-Fi passwords over BLE also needs a decision.
+- Phase 3 headless Shortcuts. AGENTS forbids Shortcuts.app. Decide whether the Music control path stays AppleScript only.
+- Phase 4 Android TV catalog video. Apple catalog video is FairPlay-protected, and Media3 on Android cannot play it. Android TV can play local files only.
+- Phase 5 HarmonyOS 4.3 target. The repository has no HarmonyOS app, and the Kotlin Remote does not run there. Huawei Live View is ArkTS-only and not for this Remote. Decide whether to drop the target or start a separate ArkTS app.
+- Phase 5 interface revamp and the Phase 6 documentation sync. Not started. AGENTS requires fresh screenshots at tablet, phone, dark and light, and large-text sizes. The docs describe only what is built here.
 
 ## Sing follow, starting level, and capture backlog (0.4.6)
 

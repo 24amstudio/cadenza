@@ -9,7 +9,7 @@ struct CastRouteStatus: Codable, Equatable, Sendable {
     var mismatch: Bool
 
     /// The Mac's name as Remotes show it, such as "Darrell's MacBook Air".
-    static let sourceName: String = Host.current().localizedName ?? "This Mac"
+    static let sourceName: String = Host.current().localizedName ?? "This host"
 
     /// "AC-3 5.1", "AAC stereo", or "PCM stereo".
     static func format(_ route: CastSnapshot.Route) -> String {

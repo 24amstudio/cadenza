@@ -23,6 +23,9 @@ final class HostService {
     var alignmentCollector: VideoAudioEnvelopeCollector?
     let network = NetworkService()
     let bluetooth = BluetoothPeripheral()
+    let clipboardMonitor = HostClipboardMonitor()
+    var pendingPairings: [String: PendingPairing] = [:]
+    var onPairingCode: ((String?) -> Void)?
     let webRemote = WebRemoteListener()
     let queue: QueueCoordinator
     lazy var browse = BrowseService(catalog: catalog, library: MusicLibraryBrowser(bridge: music))
@@ -247,7 +250,7 @@ final class HostService {
         return network.peers.isEmpty ? 30_000 : 10_000
     }
 
-    private func settleCredits() {
+    func settleCredits() {
         do { try queue.flushCredits() } catch { onIssue?(error.localizedDescription) }
     }
 
@@ -274,6 +277,7 @@ final class HostService {
         sing.shutDown()
         for job in jobs.values { job.cancel() }
         jobs.removeAll()
+        clipboardMonitor.stopPolling()
         network.stop()
         webRemote.stop()
         bluetooth.stop()
@@ -286,10 +290,7 @@ final class HostService {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
                 guard let self, !Task.isCancelled else { return }
-                for peer in self.network.peers.values where peer.authenticated {
-                    self.network.send(
-                        Frame(type: "session.status", status: self.hostStatus(for: peer)), to: peer)
-                }
+                self.broadcastHostStatus()
             }
         }
     }
@@ -425,6 +426,8 @@ final class HostService {
                 peer.transportPolicy = policy
                 network.send(
                     Frame(type: "transport.configured", requestId: frame.requestId, transport: policy), to: peer)
+            case "clipboard.sync": try receiveClipboard(frame, from: peer, actor: actor)
+            case "wifi.share": try receiveWifiShare(frame, actor: actor)
             case "log.report": try recordRemoteLogs(frame, peer: peer)
             case "artwork.cancel": cancelArtwork(requestId: frame.requestId, peer: peer)
             case "artwork.get":
@@ -455,92 +458,6 @@ final class HostService {
             default: throw CadenzaError.failure("invalid_command", "Unsupported message.")
             }
         } catch { fail(error, request: frame, peer: peer) }
-    }
-
-    private func authenticate(_ frame: Frame, peer: NetworkService.Peer) throws {
-        var token: String?
-        let remoteId: String
-        var cursor: Int64 = 0
-        if frame.type == "pair", let pair = frame.pair, let invitation,
-            monotonicMs() < invitationDeadline
-        {
-            let now = monotonicMs()
-            let secretValid = pair.secret.map { CredentialFile.equal($0, invitation.secret) } ?? false
-            let pinValid =
-                !invitation.pin.isEmpty && invitationPinAttempts < 3 && now < invitationPinDeadline
-                && pair.pin == invitation.pin
-            guard secretValid || pinValid else {
-                if pair.pin != nil { invitationPinAttempts += 1 }
-                throw CadenzaError.failure("authentication", "The pairing PIN is invalid or expired.")
-            }
-            let name = pair.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard (1...80).contains(name.count) else {
-                throw CadenzaError.failure("invalid_command", "Enter a Remote name from 1 to 80 characters.")
-            }
-            (remoteId, token) = try store.pair(name: name)
-            logger.log(
-                .info, category: "network", action: "remote.paired", "Remote paired with this Host",
-                remoteVersion: pair.remoteVersion, metadata: ["remote_id": remoteId, "name": name])
-            peer.supportsHeartbeat = pair.heartbeat == true
-            peer.remoteVersion = pair.remoteVersion
-            endInvitation()
-            invitationPinDeadline = 0
-            invitationPinAttempts = 3
-        } else if frame.type == "hello", let auth = frame.auth, try store.authenticate(auth) {
-            remoteId = auth.remoteId
-            try receiveTasteDigest(auth)
-            peer.remoteVersion = auth.remoteVersion
-            peer.supportsHeartbeat = auth.heartbeat == true
-            if let build = auth.remoteBuild, build > HostBuild.build { onNewerRemote?() }
-            if let requestedName = auth.name {
-                let name = requestedName.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard (1...80).contains(name.count),
-                    !name.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
-                else {
-                    throw CadenzaError.failure(
-                        "invalid_command", "Use a Remote name from 1 to 80 characters without control characters.")
-                }
-                try store.database.run(
-                    "UPDATE paired_remotes SET display_name=? WHERE remote_id=?", [.text(name), .text(remoteId)])
-            }
-            cursor = auth.lastCreditSequence
-            try store.acknowledge(remoteId, through: cursor)
-        } else {
-            throw CadenzaError.failure("authentication", "Pairing expired or the device credential is invalid.")
-        }
-        // Playing time before this Remote joined belongs to the Remotes already connected.
-        settleCredits()
-        peer.remoteId = remoteId
-        peer.authenticated = true
-        logger.log(
-            .info, category: "network", action: "remote.authenticated", "Remote connected",
-            remoteVersion: peer.remoteVersion, metadata: ["remote_id": remoteId, "method": frame.type])
-        lastCreditSent[peer.id] = cursor
-        acknowledgedCredits[peer.id] = cursor
-        let welcomeAddress =
-            configuration.advertisedAddress.isEmpty ? LANAddresses.all().first : configuration.advertisedAddress
-        var welcome = Welcome(
-            hostId: store.hostId, hostName: configuration.name, hostEpoch: store.epoch,
-            remoteId: remoteId, token: token, hostAddress: welcomeAddress,
-            hostPort: Int(configuration.port),
-            hostTimeMs: monotonicMs(), updates: configuration.updates
-        )
-        if !configuration.lyricsProviderEnabled { welcome.capabilities.removeAll { $0 == "lyrics.lrclib" } }
-        if sing.capabilityAvailable { welcome.capabilities.append("sing.mode") }
-        welcome.capabilities.append("artwork.progressive")
-        if !HostBuild.updatesEnabled { welcome.capabilities.removeAll { $0 == "host.update" } }
-        welcome.hostVersion = HostBuild.version
-        welcome.hostBuild = HostBuild.build
-        welcome.macAddress = HardwareAddress.primary()
-        welcome.updateManifest = remoteUpdateOffer()
-        welcome.webPort = configuration.webEnabled ? Int(configuration.webPort) : nil
-        welcome.webHost = configuration.webEnabled ? BonjourName.current() : nil
-        network.send(Frame(type: "welcome", requestId: frame.requestId, welcome: welcome), to: peer)
-        network.send(Frame(type: "session.status", status: hostStatus(for: peer)), to: peer)
-        network.send(Frame(type: "state", snapshot: try snapshot()), to: peer)
-        Task { @MainActor [weak self] in await self?.queue.refresh() }
-        sendCredits(peer)
-        onDevicesChanged?()
     }
 
     private func handleHostUpdate(_ frame: Frame, peer: NetworkService.Peer) {
@@ -626,7 +543,7 @@ final class HostService {
         }
     }
 
-    private func hostStatus(for peer: NetworkService.Peer? = nil) -> SessionStatus {
+    func hostStatus(for peer: NetworkService.Peer? = nil) -> SessionStatus {
         let remotePeers =
             peer.flatMap { target in
                 network.peers.values.filter { $0.remoteId == target.remoteId && $0.authenticated }
@@ -670,12 +587,13 @@ final class HostService {
         return SessionStatus(
             reportedAtMs: monotonicMs(),
             device: "host",
-            power: nil,
+            power: HostPowerReader.status(),
             resources: nil,
             paths: paths,
             effective: decision,
             preference: hostPolicy.preference,
-            constraints: hostPolicy.constraints)
+            constraints: hostPolicy.constraints,
+            thermal: HostThermalLevel(ProcessInfo.processInfo.thermalState).wireName)
     }
 
     private func policy(for peer: NetworkService.Peer) -> HostTransportPolicy {
@@ -746,7 +664,7 @@ final class HostService {
         }
     }
 
-    private func snapshot() throws -> HostSnapshot {
+    func snapshot() throws -> HostSnapshot {
         var value = try queue.snapshot()
         value.sing = sing.publishedSession
         if let url = value.current?.song.artworkUrl {

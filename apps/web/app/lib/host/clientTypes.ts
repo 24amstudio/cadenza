@@ -1,3 +1,4 @@
+import type { HostPower } from '../protocol/decode';
 import type { PairingProof } from '../protocol/encode';
 import type { CredentialStore } from './credentials';
 import type { TasteDigest } from '../tasteDigest';
@@ -42,6 +43,8 @@ export type HostChange =
   | { kind: 'snapshot'; snapshot: Snapshot }
   | { kind: 'clock'; offsetMs: number; roundTripMs: number }
   | { kind: 'hostUpdate'; status: HostUpdateStatus }
+  | { kind: 'hostStatus'; power: HostPower | null; thermal: string | null }
+  | { kind: 'pairingCode'; code: string | null }
   // Each frame sent or received, so the sidebar can show traffic in both directions.
   | { kind: 'traffic'; direction: 'in' | 'out' }
   | { kind: 'lyrics'; lyrics: LyricDocument }

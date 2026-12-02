@@ -67,7 +67,7 @@ struct LPFSetupSheet: View {
                 } header: {
                     Text("Room")
                 } footer: {
-                    Text("Measuring takes two seconds of music from this Mac and the mains. Nothing is recorded.")
+                    Text("Measuring takes two seconds of music from this host and the mains. Nothing is recorded.")
                 }
             }
             .formStyle(.grouped)

@@ -34,7 +34,7 @@ internal fun SharedTrackDialog(
         title = { Text("Shared song") },
         text = {
             Column {
-                Text("Cadenza Host will find this song in Apple Music and send it to your Mac.")
+                Text("Cadenza Host will find this song in Apple Music and send it to your host.")
                 TextButton(onClick = { send("queue.play_next") }, enabled = state.connected) { Text("Play next") }
                 TextButton(onClick = { send("queue.enqueue") }, enabled = state.connected) { Text("Add to queue") }
             }

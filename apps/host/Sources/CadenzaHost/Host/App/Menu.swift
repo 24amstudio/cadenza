@@ -46,8 +46,23 @@ struct HostMenu: View {
                 .disabled(model.starting || model.saving)
         } else {
             Label("Host is running", systemImage: "circle.fill").foregroundStyle(.green)
-            if model.energy.budget != .unrestricted {
-                Label("Power: \(model.energy.budget.title)", systemImage: "thermometer.medium")
+            Section("Host") {
+                Text(
+                    RemoteStatusSummary.hostLine(
+                        power: HostPowerReader.status(),
+                        thermal: HostThermalLevel(ProcessInfo.processInfo.thermalState).wireName))
+                if model.energy.budget != .unrestricted {
+                    Label("Power: \(model.energy.budget.title)", systemImage: "thermometer.medium")
+                }
+            }
+            Section("Remotes") {
+                if model.connectedRemotes.isEmpty {
+                    Text("No Remotes connected")
+                } else {
+                    ForEach(model.connectedRemotes) { remote in
+                        Text(RemoteStatusSummary.line(name: remote.name, status: remote.status))
+                    }
+                }
             }
         }
         Button("Settings...") {

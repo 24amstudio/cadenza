@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import AppIcon from '~/components/common/AppIcon.vue';
+import PairingCodeCheck from '~/components/pairing/PairingCodeCheck.vue';
 import { defaultRemoteName, isValidRemoteName } from '~/lib/host/endpoint';
 import { useHostStore } from '~/stores/host';
 
@@ -16,7 +17,9 @@ const bluetoothPairing = computed(
   () => host.bluetoothSupported && (host.phase === 'unpaired' || failed.value),
 );
 
-const busy = computed(() => pairing.value || searching.value);
+const busy = computed(
+  () => (pairing.value && host.pairingCode === null) || searching.value,
+);
 
 const name = ref(defaultRemoteName(navigator.userAgent));
 const pin = ref('');
@@ -45,7 +48,10 @@ watch(
 );
 
 const heading = computed(() => {
-  if (pairing.value) return 'Pairing with Cadenza Host';
+  if (pairing.value)
+    return host.pairingCode === null
+      ? 'Pairing with Cadenza Host'
+      : 'Confirm the pairing code';
 
   if (failed.value) return 'Pairing did not finish';
 
@@ -59,6 +65,9 @@ const heading = computed(() => {
 });
 
 const body = computed(() => {
+  if (pairing.value && host.pairingCode !== null)
+    return 'Compare this code with the one shown in Cadenza Host.';
+
   if (pairing.value)
     return 'Waiting for Cadenza Host to confirm this browser. This takes a few seconds.';
 
@@ -130,6 +139,8 @@ async function onFailureDialogClosed(): Promise<void> {
       </span>
       <h1 id="pairing-title">{{ heading }}</h1>
       <p class="pairing-body">{{ body }}</p>
+
+      <PairingCodeCheck v-if="host.pairingCode !== null" />
 
       <form
         v-if="bluetoothPairing"

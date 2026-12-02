@@ -9,17 +9,24 @@ extension HostService {
         }
         if let previous = try queue.journal.previous(frame, actor: actor) { return previous }
         try queue.journal.prepare(frame, actor: actor, plan: nil)
+        var dispatched = false
         do {
-            try await applySetting(action)
             try queue.journal.dispatched(frame, actor: actor)
+            dispatched = true
+            try await applySetting(action)
             let result = try queue.journal.result(frame, outcome: "applied")
             try queue.journal.finish(frame, actor: actor, result: result)
             queue.publish()
             return result
         } catch {
             let code = (error as? CadenzaError)?.code ?? "cast_unavailable"
+            let failure = CommandFailure(dispatched: dispatched && code != "invalid_command", code: code)
             let result = try queue.journal.result(
-                frame, outcome: "rejected", code: code, message: error.localizedDescription)
+                frame, outcome: failure.outcome, code: failure.code,
+                message: dispatched && failure.outcome == "unconfirmed"
+                    ? "Host may have applied this action. Check its original outcome before retrying. "
+                        + error.localizedDescription : error.localizedDescription
+            )
             try queue.journal.finish(frame, actor: actor, result: result)
             queue.publish()
             return result

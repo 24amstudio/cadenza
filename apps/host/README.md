@@ -1,8 +1,8 @@
 # Cadenza Host
 
-The native macOS companion uses Swift 6, SwiftUI, AppKit, Network.framework, Accessibility, Translation, and the system SQLite library. It controls the existing Music.app and serves multiple independently paired Cadenza Remotes. Audio remains on the Host computer.
+The native macOS companion uses Swift 6, SwiftUI, AppKit, Network.framework, Accessibility, Translation, and the system SQLite library. It controls the existing Music.app and serves multiple independently paired Cadenza Remotes. Music.app remains the playback source, and supported routes can send audio to other devices.
 
-Application, local TLS/WebSocket service, command journal, native queue adapter, lyric distribution, signed updater, packaging, and unit-test source is implemented. Native compilation and device validation remain pending. No installable release has been verified or published.
+Application, local WebSocket service, command journal, native queue adapter, lyric distribution, signed updater, packaging, and unit-test source is implemented. Target-device validation remains pending.
 
 Host source is componentized under `Sources/CadenzaHost`: Host UI and lifecycle code, lyric providers and formats, artwork and catalog adapters, Music access, networking, queue coordination, storage, security, updates, and shared protocol models each have focused directories and files.
 
@@ -10,22 +10,13 @@ Host source is componentized under `Sources/CadenzaHost`: Host UI and lifecycle 
 
 See [building](../../docs/BUILDING.md), [setup](../../docs/SETUP.md), and [usage](../../docs/USAGE.md). From the monorepo root on a supported Apple silicon macOS system with a compatible existing toolchain, use the check and build scripts under Scripts.
 
-The Host-owned karaoke route and the model contract for Sing are documented in [SING.md](../../docs/SING.md). Native capture, separation, and output remain on Host; Remote never receives PCM audio or model data.
+The Host-owned karaoke route and the model contract for Sing are documented in [SING.md](../../docs/SING.md). Sing capture and separation run on Host; model data stays on Host. Supported Remote audio and TV routes can receive audio separately.
 
-The package pins the MIT-licensed `mel-roformer-mlx-swift` Swift package for
-Apple Silicon Sing inference. Production archives bundle the MIT-licensed
-`mel-roformer-kim-vocal-2-mlx` checkpoint at its pinned model commit after a
-size and SHA-256 check. Development runs without that archive resource use the
-same pinned local model cache. CadenzaSecurity provides release
-verification and safe archive inspection; CadenzaUpdater installs a staged
-update; CadenzaRelease creates signing identities and signed metadata. Paid
-Apple Developer membership is not required by this design. Its ad-hoc update,
-model loading, and privacy-permission behavior needs an actual target-system
-test.
+The package pins the MIT-licensed `mel-roformer-mlx-swift` package for Apple silicon Sing inference. The roughly 456 MB model is distributed separately and installed from Host Settings; see [SING.md](../../docs/SING.md). CadenzaSecurity verifies releases and archives, CadenzaUpdater installs staged updates, and CadenzaRelease creates signing identities and signed metadata. Paid Apple Developer membership is not required. Model loading, updates, and permission behavior still need target-system tests.
 
 Transport and library metadata use the fixed owned JXA resource. Native queue effects use Accessibility with bounded reads, exact selected-song matching, durable intents, and native readback. Catalog search and Music lyric extraction remain isolated adapters. When enabled, Host falls back to LRCLIB for a validated LRC document, caches the normalized result, and serves cached artwork and lyrics to authenticated Remotes.
 
-Host stores pairing references, policy, attributed requests, receipts, playback sessions, and credit delivery in SQLite outside the app bundle. Credentials and TLS identity material stay in an owner-only file beside the database; earlier builds kept them in Keychain, which this build does not read. Database maintenance preserves unacknowledged credits and live requests.
+Host stores pairing references, policy, attributed requests, receipts, playback sessions, and credit delivery in SQLite outside the app bundle. Host credentials stay in an owner-only file beside the database. Database maintenance preserves unacknowledged credits and live requests.
 
 ## Read-only Music probe
 

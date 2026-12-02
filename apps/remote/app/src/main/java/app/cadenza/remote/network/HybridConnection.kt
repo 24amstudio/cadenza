@@ -18,6 +18,7 @@ class HybridConnection(
     private val wakeMac: String? = null,
 ) : RemoteConnection {
     private val onOpened = opened
+    private val onReceived = received
 
     @Volatile private var lanReady = false
 
@@ -33,12 +34,11 @@ class HybridConnection(
 
     @Volatile private var lanRetries = 0
     private val timers = Handler(Looper.getMainLooper())
-    private var openedOnce = false
-    private var pendingPair: JSONObject? = null
-    private var handshake: JSONObject? = null
+    private val router = HybridFrameRouter()
     private val lan =
-        HostConnection(host, port, ::lanOpened, received) {
+        HostConnection(host, port, ::lanOpened, { receive(HybridLeg.LAN, it) }) {
             lanReady = false
+            router.closed(HybridLeg.LAN)
             wakeHostOnce()
             if (!bleReady && bleFinished) {
                 bleRetries = 0
@@ -47,8 +47,9 @@ class HybridConnection(
             retryLanLater()
         }
     private val ble =
-        BleConnection(context, ::bleOpened, received) {
+        BleConnection(context, ::bleOpened, { receive(HybridLeg.BLE, it) }) {
             bleReady = false
+            router.closed(HybridLeg.BLE)
             bleFinished = true
             if (!lanReady) closed(it) else retryBleLater()
         }
@@ -89,29 +90,44 @@ class HybridConnection(
         kotlin.concurrent.thread(name = "cadenza-wake-on-lan", isDaemon = true) { WakeOnLan.send(mac) }
     }
 
-    // A reopened LAN path resends the stored hello. Calling onOpened as well would send a second hello, which the Host
-    // rejects as an unsupported message once the path is authenticated.
+    // Reopened paths resend their stored handshake. Calling onOpened as well could send a duplicate handshake on that socket.
     private fun lanOpened() {
         lanReady = true
         wakeSent = false
         lanRetries = 0
-        openedOnce = true
-        pendingPair?.let { pair ->
-            if (lan.send(pair)) pendingPair = null
-        }
-        val stored = handshake
-        if (stored == null) onOpened() else lan.send(stored)
+        val result = router.opened(HybridLeg.LAN)
+        dispatch(result.frames)
+        if (result.requestHandshake) onOpened()
     }
 
     private fun bleOpened() {
         bleReady = true
         bleFinished = false
         bleRetries = 0
-        handshake?.let { ble.send(it) }
-        if (!openedOnce) {
-            openedOnce = true
-            onOpened()
+        val result = router.opened(HybridLeg.BLE)
+        dispatch(result.frames)
+        if (result.requestHandshake) onOpened()
+    }
+
+    private fun receive(
+        leg: HybridLeg,
+        frame: JSONObject,
+    ) {
+        if (router.acceptsChallenge(leg, frame)) onReceived(frame)
+    }
+
+    private fun dispatch(frames: List<HybridRoutedFrame>): Boolean {
+        var sent = false
+        frames.forEach { routed ->
+            val accepted =
+                when (routed.leg) {
+                    HybridLeg.LAN -> lanReady && lan.send(routed.frame)
+                    HybridLeg.BLE -> bleReady && ble.send(routed.frame)
+                }
+            if (accepted) router.sendAccepted(routed) else router.sendFailed(routed)
+            sent = sent || accepted
         }
+        return sent
     }
 
     override fun connect() {
@@ -119,33 +135,15 @@ class HybridConnection(
         ble.connect()
     }
 
-    override fun send(frame: JSONObject): Boolean {
-        val type = frame.optString("type")
-        if (type == "pair") {
-            pendingPair = frame
-            if (!lanReady) return false
-            val sent = lan.send(frame)
-            if (sent) pendingPair = null
-            return sent
-        }
-        if (type == "hello") {
-            handshake = frame
-            val lanSent = lanReady && lan.send(frame)
-            val bleSent = bleReady && ble.send(frame)
-            return lanSent || bleSent
-        }
-        val bulk = type == "artwork.get" || type == "lyrics.get" || type == "search" || type == "search.suggest" || type == "song.prepare"
-        val preferred = if (bulk) ble else lan
-        val fallback = if (bulk) lan else ble
-        return (if (if (bulk) bleReady else lanReady) preferred.send(frame) else false) ||
-            (if (if (bulk) lanReady else bleReady) fallback.send(frame) else false)
-    }
+    override fun send(frame: JSONObject): Boolean = dispatch(router.route(frame))
 
     override fun disconnect() {
         stopped = true
         timers.removeCallbacksAndMessages(null)
         lanReady = false
         bleReady = false
+        router.closed(HybridLeg.LAN)
+        router.closed(HybridLeg.BLE)
         lan.disconnect()
         ble.disconnect()
     }

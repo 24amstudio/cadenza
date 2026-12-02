@@ -6,8 +6,8 @@ import app.cadenza.remote.wifi.CurrentWifi
 import app.cadenza.remote.wifi.CurrentWifiProbe
 import app.cadenza.remote.wifi.SharedWifi
 import app.cadenza.remote.wifi.SharedWifiStore
-import java.util.Base64
 import kotlinx.coroutines.flow.update
+import java.util.Base64
 
 internal fun RemoteModel.offerWifiShare() {
     val current = CurrentWifiProbe.read(app) ?: return

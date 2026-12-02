@@ -3,7 +3,8 @@ import Foundation
 
 struct ClipboardSyncPayload: Codable, Sendable, Equatable {
     static let maximumTextBytes = 262_144
-    static let maximumImageBytes = 2_097_152
+    private static let maximumImageFrameOverheadBytes = 4_096
+    static let maximumImageBytes = ((Wire.maximumMessageBytes - maximumImageFrameOverheadBytes) / 4) * 3
 
     var clipId: String
     var originDeviceId: String

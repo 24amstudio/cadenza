@@ -71,11 +71,19 @@ struct ProtocolTests {
         #expect(throws: (any Error).self) { try ProtocolValidation.decode(Data(boolean.utf8)) }
     }
 
-    @Test func sessionAcceptsFourDigitPairingPinAndRejectsAmbiguousCredentials() throws {
-        let valid = #"{"version":1,"type":"pair","pair":{"name":"Phone","pin":"0427"}}"#
+    @Test func sessionRequiresKeyExchangeForBluetoothPinAndRejectsAmbiguousCredentials() throws {
+        let valid = """
+            {"version":1,"type":"pair","pair":{"name":"Phone","pin":"0427",
+            "key_exchange":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}
+            """
         #expect(try ProtocolValidation.decode(Data(valid.utf8)).pair?.pin == "0427")
-        let both =
-            #"{"version":1,"type":"pair","pair":{"name":"Phone","pin":"0427","secret":"00000000000000000000000000000000"}}"#
+        let withoutKey = #"{"version":1,"type":"pair","pair":{"name":"Phone","pin":"0427"}}"#
+        #expect(throws: (any Error).self) { try ProtocolValidation.decode(Data(withoutKey.utf8)) }
+        let both = """
+            {"version":1,"type":"pair","pair":{"name":"Phone","pin":"0427",
+            "secret":"00000000000000000000000000000000",
+            "key_exchange":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}
+            """
         #expect(throws: (any Error).self) { try ProtocolValidation.decode(Data(both.utf8)) }
         let unicodeDigits = #"{"version":1,"type":"pair","pair":{"name":"Phone","pin":"٠٤٢٧"}}"#
         #expect(throws: (any Error).self) { try ProtocolValidation.decode(Data(unicodeDigits.utf8)) }

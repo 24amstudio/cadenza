@@ -41,6 +41,11 @@ internal suspend fun RemoteModel.commandResultInternal(frame: JSONObject) {
         "unconfirmed" ->
             if (frame.optBoolean("resolved", false)) {
                 finishCommand(commandId)
+                reportFailure(
+                    frame.nullableString("error_code") ?: "outcome_unknown",
+                    "Request outcome unknown",
+                    frame.optString("message").takeIf { it.isNotBlank() } ?: UNCONFIRMED_MESSAGE,
+                )
             } else {
                 // The Host answers "unconfirmed" for a command it is still applying too, so the tracker keeps
                 // asking for its status and warns only if the answer stays unknown past the grace period.

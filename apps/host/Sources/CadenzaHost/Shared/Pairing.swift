@@ -28,6 +28,27 @@ struct PairConfirmation: Codable, Sendable {
     var confirmation: String
 }
 
+struct AuthenticationStart: Codable, Sendable {
+    var remoteId: String
+}
+
+struct AuthenticationChallenge: Codable, Sendable {
+    var nonce: String
+}
+
+struct AuthenticationProof: Codable, Sendable {
+    var remoteId: String
+    var lastCreditSequence: Int64
+    var proof: String
+}
+
+struct PendingAuthentication {
+    let remoteId: String
+    let requestId: String
+    let nonce: Data
+    let deadline: Int64
+}
+
 struct PendingPairing {
     let handshake: PairingHandshake
     let name: String

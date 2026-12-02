@@ -4,7 +4,7 @@ Version 0.4, 26 October 2026. Intended implementers are the developers of Cadenz
 
 ## Scope and terminology
 
-**Cadenza** is the overall project. **Cadenza Host** is the macOS companion controlling the existing Music.app. **Cadenza Remote** is the native Android interface. One Host serves multiple simultaneously paired Remotes on a local network. Audio remains in Music.app on the Host computer.
+**Cadenza** connects music playback, shared queues and lyrics, local clipboard sharing, and supported TV and audio outputs. **Cadenza Host** is the macOS companion that controls the existing Music.app. **Cadenza Remote** is the native Android interface; the Host also serves a browser Remote and TV stage. One Host serves multiple simultaneously paired Remotes on a local network. Music.app remains the source of Apple Music playback, and supported output routes can send its audio to other devices.
 
 The Host runs on a supported Apple silicon Mac with macOS 26 or newer. The Remote runs on a supported Android device with Android 12 / API 31 or newer. English is the initial translation target. Personal use without paid Apple Developer membership is a mandatory constraint.
 
@@ -18,7 +18,7 @@ An implementation conforms to this baseline only when every applicable mandatory
 
 - **N01:** Host must use Swift and SwiftUI, with AppKit for system integrations when needed. Remote must use Kotlin and Jetpack Compose with Material 3 Expressive. Core operation must not require an embedded browser, Node.js, Electron, Flutter, or an Android audio playback engine.
 - **N02:** Host must own authoritative pairing, policy, queue revision, request attribution, and playback observations. Remotes render replicated state and submit commands. Individual Remotes must not independently advance the shared queue.
-- **N03:** Use a persistent authenticated WebSocket connection for commands and pushed state. TLS is optional transport protection, not a requirement: Cadenza controls music on a local network, so pairing secrets and per-device tokens carry the authentication. Bonjour/mDNS and Android NSD are the preferred discovery path; a QR/manual-address fallback may be provided. These are implementation recommendations, not a requirement to introduce a separate HTTP server runtime.
+- **N03:** Use a persistent authenticated WebSocket connection for commands and pushed state. The current local WebSocket transport uses no TLS; pairing secrets and per-device credentials provide authentication. Bonjour/mDNS and Android NSD are the preferred discovery path; a QR/manual-address fallback may be provided. These are implementation recommendations, not a requirement to introduce a separate HTTP server runtime.
 - **N04:** Playback control must stay on the LAN without a cloud relay. Apple Music streaming, uncached catalog data, initial language models, and GitHub updates may require internet access. These dependencies must not be described as fully offline operation.
 - **N05:** Remote core operation must work without Google Play services. Vendor Android APK behavior, discovery, background restrictions, and installation must be verified on representative target devices. Platform-specific forks remain outside the initial scope.
 - **N06:** Cadenza must be maintained as one Git monorepo. Cadenza Host belongs in `apps/host`, Cadenza Remote in `apps/remote`, and shared LAN protocol contracts and fixtures in `shared/protocol`. The Windows project root is `H:\Dev`; each application retains its native build tooling.

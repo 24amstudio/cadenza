@@ -36,8 +36,8 @@ Wi-Fi client isolation, guest networks, firewalls, separate router subnets, and 
 
 1. On Host, open Remotes and choose **Pair a Remote**.
 2. On the Remote, enter a name that will appear beside your requests.
-3. Scan the QR code. Alternatively, choose **Copy pairing details** on Host, transfer that text privately, and paste it into Remote.
-4. Choose **Pair**.
+3. Scan the Host's QR code with the Remote.
+4. Follow the on-screen pairing confirmation.
 
 Each invitation expires after five minutes and can pair one Remote. Generate another invitation to pair Remote B; Remote A keeps its connection and identity. Device credentials are distinct: the Host keeps them in an owner-only file beside its database, and the Remote keeps its own in Android Keystore-backed storage.
 

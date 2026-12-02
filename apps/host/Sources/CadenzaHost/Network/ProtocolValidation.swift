@@ -45,7 +45,8 @@ enum ProtocolValidation {
         if frame.type == "command" {
             try validateCommand(frame, raw: data)
         } else if ![
-            "pair", "pair.confirm", "hello", "clock", "search", "search.suggest", "browse.get", "song.prepare",
+            "pair", "pair.confirm", "hello", "auth.start", "auth.proof", "clock", "search", "search.suggest",
+            "browse.get", "song.prepare",
             "video.play",
             "operation.cancel",
             "lyrics.get",
@@ -71,7 +72,9 @@ enum ProtocolValidation {
 
     private static func validateSession(_ type: String, object: [String: Any]) throws {
         let required: [String: Set<String>] = [
-            "pair": ["pair"], "pair.confirm": ["pair_confirm"], "hello": ["auth"], "clock": ["clock"],
+            "pair": ["pair"], "pair.confirm": ["pair_confirm"], "hello": ["auth"],
+            "auth.start": ["request_id", "auth_start"], "auth.proof": ["request_id", "auth_proof"],
+            "clock": ["clock"],
             "search": ["request_id", "query", "scope"], "search.suggest": ["request_id", "query"],
             "browse.get": ["request_id", "browse"],
             "song.prepare": ["request_id", "song"],
@@ -116,6 +119,18 @@ enum ProtocolValidation {
         }
         if type == "pair.confirm" {
             try nested(object["pair_confirm"], fields: ["confirmation"])
+        }
+        if type == "auth.start" {
+            try nested(object["auth_start"], fields: ["remote_id"])
+        }
+        if type == "auth.proof" {
+            try nested(object["auth_proof"], fields: ["remote_id", "last_credit_sequence", "proof"])
+            guard let auth = object["auth_proof"] as? [String: Any],
+                let remoteId = auth["remote_id"] as? String, Wire.isIdentifier(remoteId),
+                let proofText = auth["proof"] as? String,
+                let proof = Data(base64Encoded: proofText), proof.count == 32
+            else { throw invalid("Invalid authentication proof.") }
+            try counter(auth["last_credit_sequence"])
         }
         if type == "clipboard.sync" {
             try nested(
@@ -240,6 +255,14 @@ enum ProtocolValidation {
             {
                 throw invalid("Invalid pairing PIN.")
             }
+            if pair["pin"] != nil, pair["key_exchange"] == nil {
+                throw invalid("Bluetooth PIN pairing requires a secure key exchange.")
+            }
+        }
+        if let start = object["auth_start"] as? [String: Any],
+            let remoteId = start["remote_id"] as? String, !Wire.isIdentifier(remoteId)
+        {
+            throw invalid("Invalid authentication identity.")
         }
         if let clock = object["clock"] as? [String: Any] { try counter(clock["sent_at_remote_ms"]) }
         if type == "analytics.ack" { try counter(object["sequence"]) }

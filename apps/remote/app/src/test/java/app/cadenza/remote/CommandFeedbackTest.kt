@@ -10,6 +10,7 @@ import app.cadenza.remote.model.commandResultInternal
 import app.cadenza.remote.model.giveUpPending
 import app.cadenza.remote.model.publishOptimisticInternal
 import app.cadenza.remote.model.reportFailure
+import app.cadenza.remote.model.warnUnconfirmedIfDue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
@@ -81,6 +82,41 @@ class CommandFeedbackTest {
                     ?.id,
             )
             assertTrue(model.pending.getValue(COMMAND).unconfirmed)
+        }
+
+    @Test
+    fun aSilentHostReportsAnUnknownOutcomeAfterTheDeadline() {
+        val model = modelWithPendingCommand(ageMs = 1_100)
+        val item = model.pending.getValue(COMMAND)
+
+        model.warnUnconfirmedIfDue(item)
+
+        assertEquals(
+            UNCONFIRMED_MESSAGE,
+            model.state.value.notice
+                ?.message,
+        )
+        assertTrue(item.unconfirmed)
+        assertTrue(model.pending.containsKey(COMMAND))
+    }
+
+    @Test
+    fun aResolvedUnknownAnswerWarnsBeforeSettlingThePendingCommand() =
+        runBlocking {
+            val model = modelWithPendingCommand(OptimisticIntent.Playing(false))
+            model.hostSnapshot = testSnapshot(playing = true)
+            val message = "Host reviewed playback, but the original result is unknown. Check Music before retrying."
+
+            model.commandResultInternal(
+                result("unconfirmed")
+                    .put("resolved", true)
+                    .put("error_code", "outcome_unknown")
+                    .put("message", message),
+            )
+
+            assertTrue(model.pending.isEmpty())
+            val notice = model.state.value.notice
+            assertEquals(message, notice?.message)
         }
 
     @Test

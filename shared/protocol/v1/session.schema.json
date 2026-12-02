@@ -67,7 +67,10 @@
         "clipboard.sync",
         "wifi.share",
         "pair.challenge",
-        "pair.confirm"
+        "pair.confirm",
+        "auth.start",
+        "auth.challenge",
+        "auth.proof"
       ]
     },
     "request_id": {
@@ -148,6 +151,32 @@
         },
         "remote_version": { "type": "string", "maxLength": 80 },
         "remote_build": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "auth_start": {
+      "type": "object",
+      "required": ["remote_id"],
+      "properties": {
+        "remote_id": { "$ref": "urn:cadence:protocol:v1:common#/$defs/uuid" }
+      },
+      "additionalProperties": false
+    },
+    "auth_challenge": {
+      "type": "object",
+      "required": ["nonce"],
+      "properties": {
+        "nonce": { "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$" }
+      },
+      "additionalProperties": false
+    },
+    "auth_proof": {
+      "type": "object",
+      "required": ["remote_id", "last_credit_sequence", "proof"],
+      "properties": {
+        "remote_id": { "$ref": "urn:cadence:protocol:v1:common#/$defs/uuid" },
+        "last_credit_sequence": { "$ref": "urn:cadence:protocol:v1:common#/$defs/counter" },
+        "proof": { "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$" }
       },
       "additionalProperties": false
     },
@@ -390,6 +419,19 @@
         "properties": { "pair_confirm": { "$ref": "#/properties/pair_confirm" } }
       }
     },
+    {
+      "if": {
+        "properties": {
+          "type": { "const": "pair" },
+          "pair": { "type": "object", "properties": { "pin": {} }, "required": ["pin"] }
+        }
+      },
+      "then": {
+        "properties": {
+          "pair": { "type": "object", "properties": { "key_exchange": {} }, "required": ["key_exchange"] }
+        }
+      }
+    },
     { "$ref": "urn:cadence:protocol:v1:clipboard" },
     { "$ref": "urn:cadence:protocol:v1:wifi" },
     { "$ref": "urn:cadence:protocol:v1:media" },
@@ -444,6 +486,36 @@
             },
             "additionalProperties": false
           }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "auth.start" } } },
+      "then": {
+        "required": ["request_id", "auth_start"],
+        "properties": {
+          "request_id": {},
+          "auth_start": { "$ref": "#/properties/auth_start" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "auth.challenge" } } },
+      "then": {
+        "required": ["request_id", "auth_challenge"],
+        "properties": {
+          "request_id": {},
+          "auth_challenge": { "$ref": "#/properties/auth_challenge" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "auth.proof" } } },
+      "then": {
+        "required": ["request_id", "auth_proof"],
+        "properties": {
+          "request_id": {},
+          "auth_proof": { "$ref": "#/properties/auth_proof" }
         }
       }
     },

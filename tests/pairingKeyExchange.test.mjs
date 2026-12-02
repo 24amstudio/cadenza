@@ -62,3 +62,73 @@ test('a pairing confirmation must carry its MAC and nothing else', () => {
     false,
   );
 });
+
+test('Bluetooth PIN pairing requires an X25519 key exchange', () => {
+  assert.equal(
+    validateSession({
+      version: 1,
+      type: 'pair',
+      pair: { name: 'Pixel', pin: '1234', key_exchange: keyExchange },
+    }),
+    true,
+  );
+  assert.equal(
+    validateSession({
+      version: 1,
+      type: 'pair',
+      pair: { name: 'Pixel', pin: '1234' },
+    }),
+    false,
+  );
+});
+
+test('challenge authentication frames contain no bearer token field', () => {
+  const requestId = '00000000-0000-4000-8000-000000000001';
+  const remoteId = '00000000-0000-4000-8000-000000000002';
+  const nonce = Buffer.alloc(32).toString('base64');
+  const proof = Buffer.alloc(32).toString('base64');
+
+  const frames = [
+    {
+      version: 1,
+      type: 'auth.start',
+      request_id: requestId,
+      auth_start: { remote_id: remoteId },
+    },
+    {
+      version: 1,
+      type: 'auth.challenge',
+      request_id: requestId,
+      auth_challenge: { nonce },
+    },
+    {
+      version: 1,
+      type: 'auth.proof',
+      request_id: requestId,
+      auth_proof: { remote_id: remoteId, last_credit_sequence: 0, proof },
+    },
+  ];
+
+  assert.ok(frames.every((frame) => validateSession(frame)));
+  assert.ok(
+    frames.every((frame) => {
+      const auth = frame.auth_start ?? frame.auth_challenge ?? frame.auth_proof;
+
+      return auth && !Object.hasOwn(auth, 'token');
+    }),
+  );
+  assert.equal(
+    validateSession({
+      version: 1,
+      type: 'auth.proof',
+      request_id: requestId,
+      auth_proof: {
+        remote_id: remoteId,
+        last_credit_sequence: 0,
+        proof,
+        token: 's'.repeat(44),
+      },
+    }),
+    false,
+  );
+});

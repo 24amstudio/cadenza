@@ -4,6 +4,11 @@ import Testing
 
 @testable import CadenzaHost
 
+@MainActor
+private final class ClipboardSharingState {
+    var isEnabled = false
+}
+
 struct ClipboardSyncTests {
     private let remoteId = identifier()
     private let hostId = identifier()
@@ -47,7 +52,7 @@ struct ClipboardSyncTests {
     @Test func localCopiesAreSentOnceAndPasswordManagerItemsAreSkipped() {
         let pasteboard = privatePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let monitor = HostClipboardMonitor(pasteboard: pasteboard)
+        let monitor = HostClipboardMonitor(pasteboard: pasteboard, isSharingEnabled: { true })
 
         pasteboard.clearContents()
         pasteboard.setString("Copied on the Mac", forType: .string)
@@ -64,7 +69,7 @@ struct ClipboardSyncTests {
     @Test func remoteTextIsWrittenOnceAndNeverEchoedBack() {
         let pasteboard = privatePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let monitor = HostClipboardMonitor(pasteboard: pasteboard)
+        let monitor = HostClipboardMonitor(pasteboard: pasteboard, isSharingEnabled: { true })
         let clip = ClipboardSyncPayload(
             text: "From the phone", clipId: identifier(), originDeviceId: remoteId, timestampMs: 2)
 
@@ -72,6 +77,27 @@ struct ClipboardSyncTests {
         #expect(pasteboard.string(forType: .string) == "From the phone")
         #expect(!monitor.apply(clip))
         #expect(monitor.localChange(originDeviceId: hostId) == nil)
+    }
+
+    @MainActor
+    @Test func disabledSharingDoesNotReadOrApplyClipboardContent() {
+        let pasteboard = privatePasteboard()
+        defer { pasteboard.releaseGlobally() }
+        let sharing = ClipboardSharingState()
+        let monitor = HostClipboardMonitor(pasteboard: pasteboard, isSharingEnabled: { sharing.isEnabled })
+        let clip = ClipboardSyncPayload(
+            text: "Copied while sharing is off", clipId: identifier(), originDeviceId: remoteId, timestampMs: 2)
+
+        pasteboard.setString(clip.payload, forType: .string)
+        #expect(monitor.localChange(originDeviceId: hostId) == nil)
+        #expect(!monitor.apply(clip))
+        #expect(pasteboard.string(forType: .string) == clip.payload)
+
+        sharing.isEnabled = true
+        #expect(monitor.localChange(originDeviceId: hostId) == nil)
+        pasteboard.clearContents()
+        pasteboard.setString("Copied after sharing is on", forType: .string)
+        #expect(monitor.localChange(originDeviceId: hostId)?.payload == "Copied after sharing is on")
     }
 
     @Test func sharingIsOnByDefaultAndFollowsTheStoredChoice() {

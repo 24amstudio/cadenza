@@ -19,6 +19,9 @@ struct Frame: Codable, Sendable {
     var name: String? = nil
     var heartbeat: Bool? = nil
     var auth: DeviceAuth? = nil
+    var authStart: AuthenticationStart? = nil
+    var authChallenge: AuthenticationChallenge? = nil
+    var authProof: AuthenticationProof? = nil
     var pair: PairRequest? = nil
     var welcome: Welcome? = nil
     var transport: TransportPolicy? = nil

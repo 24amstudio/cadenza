@@ -21,15 +21,20 @@ class RemoteHandshake(
         profile: HostProfile?,
         pin: String? = null,
         keyExchange: PairingKeyExchange? = null,
+        secureAuthentication: Boolean = false,
     ): JSONObject =
         if (invite != null || pin != null) {
+            val exchange = requireNotNull(keyExchange) { "Secure pairing is unavailable. Update Cadenza Remote." }
             val pair = JSONObject().put("name", name())
             if (pin != null) pair.put("pin", pin) else pair.put("secret", requireNotNull(invite).secret)
-            keyExchange?.let { pair.put("key_exchange", Base64.getEncoder().encodeToString(it.publicKey)) }
+            pair.put("key_exchange", Base64.getEncoder().encodeToString(exchange.publicKey))
             Wire.frame("pair").put(
                 "pair",
                 pair.put("remote_version", BuildConfig.VERSION_NAME),
             )
+        } else if (secureAuthentication) {
+            val stored = requireNotNull(profile)
+            authenticationStartFrame(stored.remoteId)
         } else {
             val stored = requireNotNull(profile)
             val credentials =

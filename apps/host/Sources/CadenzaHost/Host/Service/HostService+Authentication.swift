@@ -9,6 +9,14 @@ extension HostService {
         if frame.type == "pair", let pair = frame.pair, pair.keyExchange != nil {
             try beginKeyExchange(frame, pair: pair, peer: peer)
             return
+        } else if frame.type == "pair", peer.transport == "ble" {
+            throw CadenzaError.failure(
+                "authentication", "Bluetooth pairing requires a secure key exchange. Update Cadenza Remote.")
+        } else if frame.type == "auth.start", let start = frame.authStart {
+            try beginAuthentication(frame, start: start, peer: peer)
+            return
+        } else if frame.type == "auth.proof", let proof = frame.authProof {
+            (remoteId, cursor) = try completeAuthentication(frame, proof: proof, peer: peer)
         } else if frame.type == "pair.confirm" {
             (remoteId, token, sealedToken) = try completeKeyExchange(frame, peer: peer)
         } else if frame.type == "pair", let pair = frame.pair, let invitation,
@@ -36,7 +44,9 @@ extension HostService {
             endInvitation()
             invitationPinDeadline = 0
             invitationPinAttempts = 3
-        } else if frame.type == "hello", let auth = frame.auth, try store.authenticate(auth) {
+        } else if frame.type == "hello", let auth = frame.auth, peer.transport != "ble",
+            try store.authenticate(auth)
+        {
             remoteId = auth.remoteId
             try receiveTasteDigest(auth)
             peer.remoteVersion = auth.remoteVersion
@@ -96,11 +106,19 @@ extension HostService {
     }
 
     private func beginKeyExchange(_ frame: Frame, pair: PairRequest, peer: NetworkService.Peer) throws {
-        guard let invitation, monotonicMs() < invitationDeadline,
-            let secret = pair.secret, CredentialFile.equal(secret, invitation.secret),
+        let now = monotonicMs()
+        guard let invitation, now < invitationDeadline,
             let keyExchange = pair.keyExchange, let remoteKey = Data(base64Encoded: keyExchange)
         else {
             throw CadenzaError.failure("authentication", "Pairing expired or the invitation does not match.")
+        }
+        let secretValid = pair.secret.map { CredentialFile.equal($0, invitation.secret) } ?? false
+        let pinValid =
+            peer.transport == "ble" && !invitation.pin.isEmpty && invitationPinAttempts < 3
+            && now < invitationPinDeadline && pair.pin == invitation.pin
+        guard secretValid || pinValid else {
+            if pair.pin != nil { invitationPinAttempts += 1 }
+            throw CadenzaError.failure("authentication", "The pairing PIN is invalid or expired.")
         }
         let name = pair.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...80).contains(name.count) else {
@@ -111,6 +129,42 @@ extension HostService {
         onPairingCode?(handshake.code)
         let challenge = PairChallenge(hostPublicKey: handshake.hostPublicKey.base64EncodedString())
         network.send(Frame(type: "pair.challenge", requestId: frame.requestId, pairChallenge: challenge), to: peer)
+    }
+
+    private func beginAuthentication(
+        _ frame: Frame,
+        start: AuthenticationStart,
+        peer: NetworkService.Peer
+    ) throws {
+        guard Wire.isIdentifier(start.remoteId), let requestId = frame.requestId,
+            pendingAuthentications[peer.id] == nil
+        else {
+            throw CadenzaError.failure(
+                "authentication", "The device authentication request is invalid or already pending.")
+        }
+        let nonce = PairingAuthentication.challenge()
+        pendingAuthentications[peer.id] = PendingAuthentication(
+            remoteId: start.remoteId, requestId: requestId, nonce: nonce,
+            deadline: monotonicMs() + PairingAuthentication.challengeLifetimeMs)
+        let challenge = AuthenticationChallenge(nonce: nonce.base64EncodedString())
+        network.send(Frame(type: "auth.challenge", requestId: requestId, authChallenge: challenge), to: peer)
+    }
+
+    private func completeAuthentication(
+        _ frame: Frame,
+        proof: AuthenticationProof,
+        peer: NetworkService.Peer
+    ) throws -> (String, Int64) {
+        guard let pending = pendingAuthentications.removeValue(forKey: peer.id),
+            monotonicMs() < pending.deadline,
+            frame.requestId == pending.requestId,
+            proof.remoteId == pending.remoteId,
+            try store.authenticate(proof, nonce: pending.nonce)
+        else {
+            throw CadenzaError.failure(
+                "authentication", "The device credential is invalid or the challenge expired.")
+        }
+        return (proof.remoteId, proof.lastCreditSequence)
     }
 
     private func completeKeyExchange(_ frame: Frame, peer: NetworkService.Peer) throws -> (String, String?, String?) {

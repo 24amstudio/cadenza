@@ -19,7 +19,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -134,7 +133,7 @@ class RemoteUiTest {
         }
         compose.onNodeWithContentDescription("Reconnecting to Test Cadenza Host").assertIsDisplayed()
         compose.onAllNodesWithText("Connecting to Test Cadenza Host").assertCountEquals(0)
-        capture("connection-reconnecting")
+        captureEvidence(compose, "connection-reconnecting")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -159,7 +158,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Connection failed").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Copy").performClick()
         compose.onNodeWithText("Copied").assertIsDisplayed()
-        capture("debug-tablet")
+        captureEvidence(compose, "debug-tablet")
     }
 
     @Before
@@ -213,13 +212,13 @@ class RemoteUiTest {
             "The complete build label must fit on screen",
             label.left >= screen.left && label.right <= screen.right && label.bottom <= screen.bottom,
         )
-        capture(evidence)
+        captureEvidence(compose, evidence)
     }
 
     @Test
     fun pairingOffersBluetoothPinAndQrFallback() {
         openApp()
-        capture("pairing-tablet")
+        captureEvidence(compose, "pairing-tablet")
         compose.onNodeWithText("Pair over Bluetooth", substring = false).assertIsDisplayed()
         compose.onNodeWithText("Use pairing QR instead", substring = false).assertIsDisplayed()
         compose.onAllNodesWithText("Pairing details").assertCountEquals(0)
@@ -261,7 +260,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Second request").performClick()
         compose.onNodeWithText("Requested by Living room").assertIsDisplayed()
         compose.onNodeWithText("Remove").assertIsNotEnabled()
-        capture("queue-tablet")
+        captureEvidence(compose, "queue-tablet")
         assertEquals(
             queueBefore,
             model.state.value.snapshot
@@ -281,7 +280,7 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
         compose.onNodeWithContentDescription("Resume in Cadenza Host").assertIsDisplayed()
         compose.onAllNodesWithContentDescription("Queue").assertCountEquals(0)
-        capture("integrated-lyrics-phone")
+        captureEvidence(compose, "integrated-lyrics-phone")
         compose.onNodeWithText("Lyrics").performClick()
         compose.onNodeWithText("Lyrics").assertIsNotSelected()
     }
@@ -296,7 +295,7 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
         compose.onNodeWithContentDescription("Resume in Cadenza Host").assertIsDisplayed()
         compose.onNodeWithText("Current song").assertIsDisplayed()
-        capture("now-playing-phone-portrait")
+        captureEvidence(compose, "now-playing-phone-portrait")
     }
 
     @Test
@@ -371,7 +370,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Requested by Living room").assertIsDisplayed()
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
         compose.onNodeWithContentDescription("Resume in Cadenza Host").assertIsDisplayed()
-        capture("integrated-lyrics-large-text")
+        captureEvidence(compose, "integrated-lyrics-large-text")
     }
 
     @Test
@@ -382,7 +381,7 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Lyrics").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Synchronization paused.").assertIsDisplayed()
-        capture("integrated-lyrics-tablet-dark")
+        captureEvidence(compose, "integrated-lyrics-tablet-dark")
     }
 
     @Test
@@ -398,7 +397,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Add to queue").assertIsNotEnabled()
         compose.onNodeWithText("Play next").assertIsNotEnabled()
         compose.onNodeWithText("Play now").assertIsNotEnabled()
-        capture("favorites-tablet")
+        captureEvidence(compose, "favorites-tablet")
         compose.onNodeWithContentDescription("Remove from Favorites").performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("This song is no longer in the queue or Favorites.").fetchSemanticsNodes().size == 1
@@ -428,7 +427,7 @@ class RemoteUiTest {
         navigate("Devices & Settings")
         navigate("Music")
         compose.onNodeWithContentDescription("Remove from Favorites").assertIsDisplayed()
-        capture("favorites-phone")
+        captureEvidence(compose, "favorites-phone")
     }
 
     @Test
@@ -436,7 +435,7 @@ class RemoteUiTest {
         seedProfile()
         openApp()
         navigate("Devices & Settings")
-        capture("settings-revamp-tablet")
+        captureEvidence(compose, "settings-revamp-tablet")
         compose.onNodeWithText("Remote name").performTextReplacement("Bedroom tablet")
         compose.onNodeWithText("Dark", substring = false).performClick()
         compose.onNodeWithText("Save preferences").performScrollTo().performClick()
@@ -449,11 +448,11 @@ class RemoteUiTest {
         try {
             compose.waitUntil(5_000) { compose.onAllNodesWithText("Changelog").fetchSemanticsNodes().size == 1 }
         } catch (error: androidx.compose.ui.test.ComposeTimeoutException) {
-            capture("settings-changelog-timeout")
+            captureEvidence(compose, "settings-changelog-timeout")
             throw AssertionError("Changelog outcome: ${model.state.value.changelog}; prompt: ${model.state.value.prompt}", error)
         }
         compose.onNodeWithText("Changelog").assertIsDisplayed()
-        capture("changelog", compose.onNode(isDialog()))
+        captureEvidence(compose, "changelog", compose.onNode(isDialog()))
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Compare published changes").performScrollTo().performClick()
         compose.waitUntil(5_000) { model.state.value.changelog != null || model.state.value.prompt != null }
@@ -471,11 +470,11 @@ class RemoteUiTest {
         openApp()
         navigate("Devices & Settings")
         compose.onNodeWithContentDescription("Share clipboard with", substring = true).performScrollTo()
-        capture("clipboard-sync-phone-on")
+        captureEvidence(compose, "clipboard-sync-phone-on")
         compose.onNodeWithContentDescription("Share clipboard with", substring = true).performClick()
         compose.waitUntil(5_000) { !model.state.value.clipboardSyncEnabled }
         compose.waitUntil(5_000) { app.settings.getString(CLIPBOARD_SYNC_ENABLED, null) == "false" }
-        capture("clipboard-sync-phone-off")
+        captureEvidence(compose, "clipboard-sync-phone-off")
     }
 
     @Test
@@ -484,7 +483,7 @@ class RemoteUiTest {
         seedProfile(emptyQueue = true)
         openApp()
         compose.onNodeWithText("Queue and Favorites").performClick()
-        capture("queue-phone")
+        captureEvidence(compose, "queue-phone")
         compose.onNodeWithText("Your queue is clear").assertIsDisplayed()
     }
 
@@ -494,7 +493,7 @@ class RemoteUiTest {
         seedProfile()
         openApp()
         compose.onNodeWithText("Requested by Living room").assertIsDisplayed()
-        capture("playing-tablet-dark")
+        captureEvidence(compose, "playing-tablet-dark")
     }
 
     @Test
@@ -512,7 +511,7 @@ class RemoteUiTest {
             model.setForeground(false)
             model.mutable.update { it.copy(connected = false, lastStateAt = 0) }
         }
-        capture("now-playing-ipad")
+        captureEvidence(compose, "now-playing-ipad")
         compose.onAllNodesWithText("Current song").assertCountEquals(2)
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
         compose.onAllNodesWithText("Lossless").assertCountEquals(0)
@@ -522,13 +521,13 @@ class RemoteUiTest {
     @Config(qualifiers = "w320dp-h960dp-mdpi")
     fun pairingReflowsWithDoubleSizeText() {
         openApp(fontScale = 2f)
-        capture("pairing-phone-large-text")
+        captureEvidence(compose, "pairing-phone-large-text")
         compose.onNodeWithText("Pair with Cadenza Host").assertIsDisplayed()
         compose
             .onNodeWithText("Use pairing QR instead", substring = false)
             .performScrollTo()
             .assertIsDisplayed()
-        capture("pairing-phone-large-text-bottom")
+        captureEvidence(compose, "pairing-phone-large-text-bottom")
     }
 
     @Test
@@ -545,7 +544,7 @@ class RemoteUiTest {
         navigate("Search")
         compose.onNodeWithText("A saved search").assertIsDisplayed()
         compose.onNodeWithText("Host library").assertIsSelected()
-        capture("search-tablet")
+        captureEvidence(compose, "search-tablet")
     }
 
     @Test
@@ -576,7 +575,7 @@ class RemoteUiTest {
         navigate("Search")
         compose.onNodeWithText("Also showing songs for \"${corrected.title}\"").assertIsDisplayed()
         compose.onNodeWithText("Best match").assertIsDisplayed()
-        capture("search-corrected-tablet")
+        captureEvidence(compose, "search-corrected-tablet")
     }
 
     private fun showRankedSearch(evidence: String) {
@@ -598,7 +597,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Recent search").assertIsDisplayed()
         compose.onNodeWithText("Akad · Payung Teduh").assertIsDisplayed()
         compose.onNodeWithText("Best match").assertIsDisplayed()
-        capture(evidence)
+        captureEvidence(compose, evidence)
     }
 
     @Test
@@ -628,7 +627,7 @@ class RemoteUiTest {
             get(0).assertIsDisplayed()
             get(1).assertIsDisplayed()
         }
-        capture("analytics-tablet")
+        captureEvidence(compose, "analytics-tablet")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -663,7 +662,7 @@ class RemoteUiTest {
         compose.onAllNodesWithText("Timed by", substring = true).assertCountEquals(0)
         compose.onNodeWithText("I sing with you").assertIsNotSelected()
         compose.onNodeWithText("The night awakens").assertIsNotSelected()
-        capture("lyrics-tablet")
+        captureEvidence(compose, "lyrics-tablet")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -708,17 +707,17 @@ class RemoteUiTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(120)
         compose.onNodeWithText("Tak terasa gelap pun jatuh").assertIsDisplayed()
-        capture("lyrics-translation-arrival-120ms")
+        captureEvidence(compose, "lyrics-translation-arrival-120ms")
         compose.mainClock.advanceTimeBy(240)
         compose.onNodeWithText("Tak terasa gelap pun jatuh").assertIsDisplayed()
-        capture("lyrics-translation-arrival-360ms")
+        captureEvidence(compose, "lyrics-translation-arrival-360ms")
         compose.mainClock.autoAdvance = true
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("It is hard to believe that darkness has fallen").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("It is hard to believe that darkness has fallen").assertIsDisplayed()
         compose.onNodeWithText("Tak terasa gelap pun jatuh").assertIsDisplayed()
-        capture("lyrics-translation-arrived")
+        captureEvidence(compose, "lyrics-translation-arrived")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -757,7 +756,7 @@ class RemoteUiTest {
         compose.onAllNodesWithText("A little further to the other side").assertCountEquals(0)
         compose.onNodeWithContentDescription("Lyrics").performClick()
         assertTrue(lyricsOpened)
-        capture("now-playing-tablet-separate-lyrics")
+        captureEvidence(compose, "now-playing-tablet-separate-lyrics")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -792,7 +791,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Queue and Favorites").performClick()
         compose.onNodeWithText("Android Remote · Wait ≈ 2:30").assertIsDisplayed()
         compose.onNodeWithText("2 requests • 7:30 total").assertIsDisplayed()
-        capture("queue-phone-large-text")
+        captureEvidence(compose, "queue-phone-large-text")
     }
 
     @Test
@@ -912,7 +911,7 @@ class RemoteUiTest {
         assertTrue("the song data sits above the lyrics", title.bottom <= lyric.top)
         assertTrue("the playback controls sit below the lyrics", lyric.bottom <= pause.top)
         assertTrue("the lyrics stay full width, not beside the song", lyric.left < root.width * 0.5f)
-        capture("lyrics-portrait-tablet")
+        captureEvidence(compose, "lyrics-portrait-tablet")
     }
 
     @Test
@@ -989,10 +988,5 @@ class RemoteUiTest {
         app.database.saveProfile(profile)
         app.database.saveState(hostId, syntheticHostSnapshot(hostId, remoteId, emptyQueue, playing, sing))
         app.settings.write("active_host" to hostId)
-    }
-
-    private fun capture(name: String, node: SemanticsNodeInteraction = compose.onRoot()) {
-        compose.waitForIdle()
-        captureEvidence(name, node)
     }
 }

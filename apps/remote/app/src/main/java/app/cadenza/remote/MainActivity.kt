@@ -19,11 +19,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.cadenza.remote.R
+import app.cadenza.remote.clipboard.ClipboardSyncTile
 import app.cadenza.remote.data.SongIdentity
 import app.cadenza.remote.debugmode.handleDebugIntent
 import app.cadenza.remote.media.SessionNotification
 import app.cadenza.remote.media.SessionStatus
-import app.cadenza.remote.clipboard.ClipboardSyncTile
 import app.cadenza.remote.model.RemoteModel
 import app.cadenza.remote.model.adjustVolumeFromRocker
 import app.cadenza.remote.model.dismissPrompt

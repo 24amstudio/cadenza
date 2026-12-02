@@ -10,7 +10,10 @@ internal fun sha256(input: ByteArray): ByteArray {
     return ByteArray(digest.digestSize).also { digest.doFinal(it, 0) }
 }
 
-internal fun hmacSha256(key: ByteArray, input: ByteArray): ByteArray {
+internal fun hmacSha256(
+    key: ByteArray,
+    input: ByteArray,
+): ByteArray {
     val mac = HMac(SHA256Digest())
     mac.init(KeyParameter(key))
     mac.update(input, 0, input.size)

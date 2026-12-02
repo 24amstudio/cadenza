@@ -35,6 +35,7 @@ internal suspend fun RemoteModel.receive(frame: JSONObject) {
         "recommendation.result" -> applyRecommendationResult(frame)
         "host.update.status" -> applyHostUpdateStatus(frame)
         "pair.challenge" -> receivePairChallenge(frame)
+        "auth.challenge" -> respondToAuthenticationChallenge(frame)
         "clipboard.sync" -> clipboardSync.receive(frame.optJSONObject("clipboard"))
         "heartbeat" -> {
             if (frame.optString("host_epoch") == mutable.value.snapshot?.hostEpoch) {
@@ -167,7 +168,13 @@ internal suspend fun RemoteModel.welcome(value: JSONObject) {
     val previous = mutable.value.profile
     val profile = hostProfileFromWelcome(value, activeEndpoint, invite, previous)
     val discoveryKey = pendingPairing?.derived?.discoveryKey
-    val token = value.nullableString("token") ?: openSealedToken(value)
+    val token =
+        if (pendingPairing != null) {
+            require(value.nullableString("token") == null) { "Host sent an unsealed pairing credential." }
+            requireNotNull(openSealedToken(value)) { "Host did not seal the pairing credential." }
+        } else {
+            value.nullableString("token")
+        }
     withContext(ioDispatcher) {
         if (token != null) app.vault.save("host." + profile.hostId, token)
         discoveryKey?.let { app.vault.save("discovery." + profile.hostId, Base64.getEncoder().encodeToString(it)) }
@@ -215,9 +222,10 @@ internal suspend fun RemoteModel.welcome(value: JSONObject) {
             updateConfiguration = RemoteUpdater.configuration(app),
         )
     }
+    clipboardSync.onConnected()
     reconcileVersions()
     if (invite != null && transportMode == "hybrid") {
-        val hello = handshake.frame(invite = null, profile = profile)
+        val hello = handshake.frame(invite = null, profile = profile, secureAuthentication = transportMode != "lan")
         hello.put("request_id", id())
         connection?.send(hello)
     }

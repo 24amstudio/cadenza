@@ -44,12 +44,19 @@ class ClipboardSyncTest {
     @Test
     fun anImageFrameDecodesOnlyWhenItsBytesCarryTheSignatureOfItsMimeType() {
         val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + ByteArray(8)
-        val payload = java.util.Base64.getEncoder().encodeToString(png)
+        val payload =
+            java.util.Base64
+                .getEncoder()
+                .encodeToString(png)
         val item = ClipboardItem("clip-4", hostId, ClipboardSyncFrames.digest(payload), payload, 3L, ClipboardSyncFrames.IMAGE_PNG)
         assertEquals(item, ClipboardSyncFrames.decode(ClipboardSyncFrames.encode(item)))
 
-        val textAsPng = java.util.Base64.getEncoder().encodeToString("not an image".toByteArray())
-        val mislabelled = ClipboardItem("clip-5", hostId, ClipboardSyncFrames.digest(textAsPng), textAsPng, 3L, ClipboardSyncFrames.IMAGE_PNG)
+        val textAsPng =
+            java.util.Base64
+                .getEncoder()
+                .encodeToString("not an image".toByteArray())
+        val mislabelled =
+            ClipboardItem("clip-5", hostId, ClipboardSyncFrames.digest(textAsPng), textAsPng, 3L, ClipboardSyncFrames.IMAGE_PNG)
         assertNull(ClipboardSyncFrames.decode(ClipboardSyncFrames.encode(mislabelled)))
     }
 
@@ -64,9 +71,26 @@ class ClipboardSyncTest {
         assertEquals(ClipboardSyncFrames.IMAGE_WEBP, sent.single().getString("mime_type"))
 
         val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + ByteArray(4)
-        val payload = java.util.Base64.getEncoder().encodeToString(png)
-        sync.receive(ClipboardSyncFrames.encode(ClipboardItem("clip-6", hostId, ClipboardSyncFrames.digest(payload), payload, 4L, ClipboardSyncFrames.IMAGE_PNG)))
+        val payload =
+            java.util.Base64
+                .getEncoder()
+                .encodeToString(png)
+        sync.receive(
+            ClipboardSyncFrames.encode(
+                ClipboardItem("clip-6", hostId, ClipboardSyncFrames.digest(payload), payload, 4L, ClipboardSyncFrames.IMAGE_PNG),
+            ),
+        )
         assertEquals(listOf(ClipboardSyncFrames.IMAGE_PNG to png.toList()), port.imageWrites.map { it.first to it.second.toList() })
+    }
+
+    @Test
+    fun anOversizedImageIsNotSent() {
+        val port = FakePort(null, image = ByteArray(ClipboardSyncFrames.MAX_IMAGE_BYTES + 1))
+        val sent = mutableListOf<JSONObject>()
+
+        newSync(port, sent = sent).setForeground(true)
+
+        assertTrue(sent.isEmpty())
     }
 
     @Test
@@ -138,8 +162,22 @@ class ClipboardSyncTest {
         assertTrue(sent.isEmpty())
 
         connected = true
-        sync.sendPrimaryClip()
+        sync.onConnected()
         assertEquals(listOf("Offline copy"), sent.map { it.getString("payload") })
+        sync.onConnected()
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun reconnectDoesNotReadOrSendTheClipboardWhileInBackground() {
+        val sent = mutableListOf<JSONObject>()
+        val port = FakePort("Private copy")
+        val sync = newSync(port, sent = sent)
+
+        sync.onConnected()
+
+        assertTrue(sent.isEmpty())
+        assertEquals(0, port.reads)
     }
 
     private fun encodedFrom(text: String): JSONObject =
@@ -168,9 +206,13 @@ class ClipboardSyncTest {
     ) : ClipboardPort {
         val writes = mutableListOf<String>()
         val imageWrites = mutableListOf<Pair<String, ByteArray>>()
+        var reads = 0
         private var listener: (() -> Unit)? = null
 
-        override fun readShareableText(): String? = current
+        override fun readShareableText(): String? {
+            reads++
+            return current
+        }
 
         override fun readShareableImage(): ByteArray? = image
 

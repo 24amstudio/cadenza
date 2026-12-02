@@ -18,7 +18,7 @@ internal object ClipboardSyncFrames {
     const val IMAGE_WEBP = "image/webp"
     const val IMAGE_PNG = "image/png"
     const val MAX_TEXT_BYTES = 262_144
-    const val MAX_IMAGE_BYTES = 2_097_152
+    const val MAX_IMAGE_BYTES = 783_360
 
     fun digest(payload: String): String {
         val algorithm = MessageDigest.getInstance("SHA-256")
@@ -89,8 +89,9 @@ internal object ClipboardSyncFrames {
     ): Boolean =
         when (mimeType) {
             IMAGE_PNG -> bytes.size >= PNG_SIGNATURE.size && PNG_SIGNATURE.indices.all { bytes[it] == PNG_SIGNATURE[it] }
-            IMAGE_WEBP -> bytes.size >= 12 && bytes.copyOfRange(0, 4).contentEquals(RIFF) &&
-                bytes.copyOfRange(8, 12).contentEquals(WEBP)
+            IMAGE_WEBP ->
+                bytes.size >= 12 && bytes.copyOfRange(0, 4).contentEquals(RIFF) &&
+                    bytes.copyOfRange(8, 12).contentEquals(WEBP)
             else -> false
         }
 

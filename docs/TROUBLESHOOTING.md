@@ -68,7 +68,7 @@ Missing SDKs and compilers are reported explicitly. Native verification cannot b
 
 ## Sing mode is unavailable
 
-The vocal-separation model is not in the app bundle. Sing mode downloads it the first time you open it, so check the Host's network connection and free disk space, then open Sing mode again. Sing needs an Apple silicon Host and stereo output at Music's sample rate. Other routes show a failure.
+The vocal-separation model is not in the app bundle. Download it from Host Settings. If the download fails, check the Host's network connection and free disk space, then try again. Sing needs an Apple silicon Host and stereo output at Music's sample rate. Other routes show a failure.
 
 ## Music shows a dialog
 

@@ -80,11 +80,6 @@ internal suspend fun RemoteModel.sendCommand(
 private fun deadlineWindow(action: JSONObject): Long =
     if (action.optString("kind").startsWith("playback.")) ClockSync.TRANSPORT_WINDOW_MS else ClockSync.DEFAULT_WINDOW_MS
 
-// The Host normally answers within about a second, and the optimistic intent covers that wait. Past a second the
-// Remote asks for the request's status every second. The "outcome unknown" notice appears only when the Host itself
-// reports the outcome unconfirmed and still has no answer after a grace period: the Host gives the same answer for a
-// command it is still applying, which usually resolves within a second or two. Silence from the Host shows nothing;
-// the intent just stops being predicted once it is old, and the Host's snapshot shows what happened.
 internal fun RemoteModel.trackPending(
     command: JSONObject,
     key: String,
@@ -98,12 +93,7 @@ internal fun RemoteModel.trackPending(
                 val item = pending[commandId] ?: return@launch
                 val age = SystemClock.elapsedRealtime() - item.trackedAtElapsedMs
                 queryRequest(commandId)
-                if (item.hostUnconfirmed) {
-                    warnUnconfirmedIfDue(item)
-                } else if (age >= INTENT_LIFETIME_MS && !item.unconfirmed) {
-                    item.unconfirmed = true
-                    publishOptimisticInternal()
-                }
+                warnUnconfirmedIfDue(item)
                 if (age >= GIVE_UP_MS) {
                     giveUpPending(commandId)
                     return@launch
@@ -135,8 +125,7 @@ internal suspend fun RemoteModel.giveUpPending(commandId: String) {
 }
 
 private const val STATUS_QUERY_MS = 1_000L
-private const val UNCONFIRMED_GRACE_MS = 3_000L
-private const val INTENT_LIFETIME_MS = 10_000L
+private const val UNCONFIRMED_GRACE_MS = 1_000L
 private const val GIVE_UP_MS = 30_000L
 
 internal fun RemoteModel.optimisticIntents(): List<OptimisticIntent> = pending.values.filterNot { it.unconfirmed }.mapNotNull { it.intent }

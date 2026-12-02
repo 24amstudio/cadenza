@@ -128,7 +128,8 @@ internal suspend fun RemoteModel.sendHandshake(
     profile: HostProfile?,
     version: Int,
 ) {
-    val frame = handshake.frame(invite, profile, pairingPin, invite?.let { startKeyExchange() })
+    val exchange = if (invite != null || pairingPin != null) startKeyExchange() else null
+    val frame = handshake.frame(invite, profile, pairingPin, exchange, transportMode != "lan")
     if (version != generation) return
     frame.put("request_id", id())
     connection?.send(frame)

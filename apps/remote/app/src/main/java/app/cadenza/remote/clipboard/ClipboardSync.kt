@@ -44,6 +44,10 @@ internal class ClipboardSync(
         send(ClipboardSyncFrames.encode(item))
     }
 
+    fun onConnected() {
+        if (foreground) sendPrimaryClip()
+    }
+
     fun copyLatest() {
         latest?.let(::apply)
     }
@@ -58,6 +62,7 @@ internal class ClipboardSync(
     private fun readShareable(): Pair<String, String>? {
         port.readShareableText()?.let { return ClipboardSyncFrames.TEXT_PLAIN to it }
         val webp = port.readShareableImage() ?: return null
+        if (webp.size > ClipboardSyncFrames.MAX_IMAGE_BYTES) return null
         return ClipboardSyncFrames.IMAGE_WEBP to Base64.getEncoder().encodeToString(webp)
     }
 

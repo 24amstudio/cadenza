@@ -22,7 +22,9 @@ import app.cadenza.remote.ui.AnalyticsScreen
 import app.cadenza.remote.ui.HomeScreen
 import app.cadenza.remote.ui.SearchScreen
 
-private enum class MusicSection(val label: String) {
+private enum class MusicSection(
+    val label: String,
+) {
     NowPlaying("Now Playing"),
     Search("Search"),
     Library("Library"),

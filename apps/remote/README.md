@@ -7,7 +7,7 @@ The Cadenza Remote includes editable device identity, local Favorites, theme pre
 ## Source map
 
 - `RemoteModel.kt` manages connection generations, commands, the one-second feedback timer, clock samples, replicated state, and personal credits.
-- `network` implements pinned local TLS/WebSocket connections, NSD discovery, bounded endpoint selection and OS network callbacks.
+- `network` implements local WebSocket connections, NSD discovery, bounded endpoint selection and OS network callbacks.
 - `data` contains strict message parsing, SQLite migrations, observed-time synchronization, and encrypted credential storage.
 - `ui` contains native pairing, adaptive home/Favorites, playback with integrated Lyrics mode, search, shared queue, analytics and settings screens.
 - `updates` verifies P-256 release metadata and APK identity, stages updates, and handles OS installation confirmation.
@@ -18,4 +18,4 @@ Android Keystore protects the key used to encrypt Host credentials. SQLite schem
 
 Use `build.cmd Debug` on Windows or `bash build.sh Debug` with JDK 17 and SDK platform `android-37.1`. Caches remain under the monorepo. The scripts stop if the platform is missing. Gradle resolves dependencies and may fetch missing licensed build components inside the configured SDK root; its first invocation can also download the pinned distribution.
 
-`check.cmd` on Windows and `check.sh` on macOS/Linux run native source gates without packaging a release. Tests cover clocks, input validation, lyric identity, certificate pinning, signed release metadata, SQLite migration/replay/recovery, and representative production Compose screens. Robolectric renders Android API 31 under JDK 17; screenshots use synthetic data and do not establish device or Music integration. Release APK builds require the stable signing identity described in [BUILDING.md](../../docs/BUILDING.md).
+`check.cmd` on Windows and `check.sh` on macOS/Linux run native source gates without packaging a release. Tests cover clocks, input validation, lyric identity, pairing authentication, signed release metadata, SQLite migration/replay/recovery, and representative production Compose screens. Robolectric renders Android API 31 under JDK 17; screenshots use synthetic data and do not establish device or Music integration. Release APK builds require the stable signing identity described in [BUILDING.md](../../docs/BUILDING.md).

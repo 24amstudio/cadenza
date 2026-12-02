@@ -25,6 +25,7 @@ final class HostService {
     let bluetooth = BluetoothPeripheral()
     let clipboardMonitor = HostClipboardMonitor()
     var pendingPairings: [String: PendingPairing] = [:]
+    var pendingAuthentications: [String: PendingAuthentication] = [:]
     var onPairingCode: ((String?) -> Void)?
     let webRemote = WebRemoteListener()
     let queue: QueueCoordinator
@@ -156,6 +157,7 @@ final class HostService {
         network.onFailure = { [weak self] reason in self?.recoverListener(reason) }
         network.onIssue = { [weak self] message in self?.onIssue?(message) }
         network.onDisconnect = { [weak self] id in
+            self?.pendingAuthentications.removeValue(forKey: id)
             self?.lastCreditSent.removeValue(forKey: id)
             self?.acknowledgedCredits.removeValue(forKey: id)
             self?.transportDecisions.removeValue(forKey: id)
@@ -194,6 +196,7 @@ final class HostService {
         music.automation.startObserving()
         do {
             try store.beginEpoch()
+            try queue.journal.recoverDispatchedIntents()
             try await network.start(port: configuration.port, name: configuration.name, hostId: store.hostId)
             await startWebRemote()
             bluetooth.start()
@@ -278,6 +281,7 @@ final class HostService {
         for job in jobs.values { job.cancel() }
         jobs.removeAll()
         clipboardMonitor.stopPolling()
+        pendingAuthentications.removeAll()
         network.stop()
         webRemote.stop()
         bluetooth.stop()
@@ -685,17 +689,25 @@ final class HostService {
             throw CadenzaError.failure("stale_occurrence", "The current song changed.")
         }
         try queue.journal.prepare(frame, actor: actor, plan: nil)
+        var dispatched = false
         do {
-            try await applySing(action, occurrence: occurrence)
-            try queue.journal.dispatched(frame, actor: actor)
+            try await applySing(action, occurrence: occurrence) {
+                try queue.journal.dispatched(frame, actor: actor)
+                dispatched = true
+            }
             let result = try queue.journal.result(frame, outcome: "applied")
             try queue.journal.finish(frame, actor: actor, result: result)
             queue.publish()
             return result
         } catch {
             let code = (error as? CadenzaError)?.code ?? "sing_unavailable"
+            let failure = CommandFailure(dispatched: dispatched, code: code)
             let result = try queue.journal.result(
-                frame, outcome: "rejected", code: code, message: error.localizedDescription)
+                frame, outcome: failure.outcome, code: failure.code,
+                message: dispatched
+                    ? "Host may have applied this action. Check its original outcome before retrying. "
+                        + error.localizedDescription : error.localizedDescription
+            )
             try queue.journal.finish(frame, actor: actor, result: result)
             queue.publish()
             return result

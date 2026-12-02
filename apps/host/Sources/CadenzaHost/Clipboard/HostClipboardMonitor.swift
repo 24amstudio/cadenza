@@ -4,7 +4,6 @@ import Foundation
 @MainActor
 final class HostClipboardMonitor {
     static let pollInterval = Duration.milliseconds(250)
-    static let maximumSourceImageBytes = 32 * 1_048_576
     private static let imageTypes: [NSPasteboard.PasteboardType] = [.png, .tiff]
     private static let excludedTypes: Set<String> = [
         "org.nspasteboard.TransientType",
@@ -13,13 +12,18 @@ final class HostClipboardMonitor {
     ]
 
     private let pasteboard: NSPasteboard
+    private let isSharingEnabled: @MainActor () -> Bool
     private var ring = ClipboardHashRing()
-    private var lastChangeCount: Int
+    private var lastChangeCount: Int?
     private var polling: Task<Void, Never>?
 
-    init(pasteboard: NSPasteboard = .general) {
+    init(
+        pasteboard: NSPasteboard = .general,
+        isSharingEnabled: @escaping @MainActor () -> Bool = { HostClipboardPreference.isEnabled }
+    ) {
         self.pasteboard = pasteboard
-        lastChangeCount = pasteboard.changeCount
+        self.isSharingEnabled = isSharingEnabled
+        lastChangeCount = isSharingEnabled() ? pasteboard.changeCount : nil
     }
 
     func startPolling(
@@ -28,11 +32,12 @@ final class HostClipboardMonitor {
         send: @escaping @MainActor (ClipboardSyncPayload) -> Void
     ) {
         guard polling == nil else { return }
-        lastChangeCount = pasteboard.changeCount
         polling = Task { [weak self] in
             while !Task.isCancelled, let monitor = self, isWanted() {
                 try? await Task.sleep(for: Self.pollInterval)
-                guard !Task.isCancelled, let clip = monitor.localChange(originDeviceId: originDeviceId) else {
+                guard !Task.isCancelled, isWanted(),
+                    let clip = monitor.localChange(originDeviceId: originDeviceId)
+                else {
                     continue
                 }
                 send(clip)
@@ -47,14 +52,23 @@ final class HostClipboardMonitor {
     }
 
     func localChange(originDeviceId: String) -> ClipboardSyncPayload? {
+        guard isSharingEnabled() else {
+            lastChangeCount = nil
+            return nil
+        }
         let count = pasteboard.changeCount
-        guard count != lastChangeCount else { return nil }
+        guard let previousCount = lastChangeCount else {
+            lastChangeCount = count
+            return nil
+        }
+        guard count != previousCount else { return nil }
         lastChangeCount = count
         guard let clip = shareableClip(originDeviceId: originDeviceId) else { return nil }
         return ring.insert(clip.sha256) ? clip : nil
     }
 
     func apply(_ clip: ClipboardSyncPayload) -> Bool {
+        guard isSharingEnabled() else { return false }
         let png = clip.mimeType == "text/plain" ? nil : decodedPng(clip)
         guard clip.mimeType == "text/plain" || png != nil, ring.insert(clip.sha256) else { return false }
         pasteboard.clearContents()
@@ -88,7 +102,8 @@ final class HostClipboardMonitor {
 
     private func shareableImagePng() -> Data? {
         for type in Self.imageTypes {
-            guard let data = pasteboard.data(forType: type), data.count <= Self.maximumSourceImageBytes else {
+            guard let data = pasteboard.data(forType: type), data.count <= ClipboardImageCodec.maximumSourceImageBytes
+            else {
                 continue
             }
             return ClipboardImageCodec.pngForWire(data)
@@ -97,7 +112,9 @@ final class HostClipboardMonitor {
     }
 
     private func decodedPng(_ clip: ClipboardSyncPayload) -> Data? {
-        guard let data = Data(base64Encoded: clip.payload) else { return nil }
-        return clip.mimeType == "image/png" ? data : ClipboardImageCodec.png(fromWebp: data)
+        guard let data = Data(base64Encoded: clip.payload), data.count <= ClipboardSyncPayload.maximumImageBytes else {
+            return nil
+        }
+        return ClipboardImageCodec.pngForWire(data)
     }
 }

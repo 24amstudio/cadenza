@@ -123,6 +123,23 @@ final class HostStore {
         return CredentialFile.equal(token, auth.token)
     }
 
+    func authenticate(_ auth: AuthenticationProof, nonce: Data) throws -> Bool {
+        guard Wire.isIdentifier(auth.remoteId), auth.lastCreditSequence >= 0,
+            auth.lastCreditSequence <= Wire.maximumCounter,
+            let proof = Data(base64Encoded: auth.proof), proof.count == 32,
+            let row = try database.query(
+                "SELECT credential_reference FROM paired_remotes WHERE remote_id=? AND revoked_at_ms IS NULL",
+                [.text(auth.remoteId)]
+            ).first,
+            let reference = row["credential_reference"]?.string,
+            let data = try credentials.read(reference),
+            let token = String(data: data, encoding: .utf8)
+        else { return false }
+        return PairingAuthentication.verify(
+            proof, token: token, remoteId: auth.remoteId, nonce: nonce,
+            lastCreditSequence: auth.lastCreditSequence)
+    }
+
     func remotes() throws -> [SQLRow] {
         try database.query("SELECT remote_id, display_name, revoked_at_ms FROM paired_remotes ORDER BY paired_at_ms")
     }

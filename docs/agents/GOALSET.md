@@ -2,7 +2,7 @@
 
 ## 1. Objective
 
-Refactor and improve the existing application into **Cadenza**, a reliable, lightweight, native cross-device application for controlling Apple Music from Android.
+Refactor and improve the existing application into **Cadenza**, a reliable, lightweight cross-device ecosystem for shared music control, synchronized lyrics, clipboard sharing, and supported TV and audio outputs.
 
 The two applications are:
 

@@ -17,28 +17,15 @@ struct HostMenu: View {
                 // Favorite the current song in Apple Music (library only)
                 if current.song.source == "library" {
                     Button("Favorite") {
-                        Task { model.control("library.favorite") }
+                        model.favoriteCurrentSong()
                     }
                 }
             }
             Divider()
-            // Add current song to a Host playlist
-            if current.song.source == "library" {
-                Button("Add to Host Playlist") {
-                    Task { model.control("library.addToPlaylist") }
-                }
-            }
-            // Share menu
-            Menu("Share") {
-                Button("Play now") {
-                    Task { model.control("queue.play_now") }
-                }
-                Button("Play next") {
-                    Task { model.control("queue.play_next") }
-                }
-                Button("Add to queue") {
-                    Task { model.control("queue.add") }
-                }
+            Menu("Queue Current Song") {
+                Button("Play Now") { model.playClientSong(current.song) }
+                Button("Play Next") { model.playClientSongNext(current.song) }
+                Button("Add to Queue") { model.enqueueClientSong(current.song) }
             }
         }
         if !model.running {
@@ -67,6 +54,11 @@ struct HostMenu: View {
         }
         Button("Settings...") {
             model.selectedSection = .general
+            openWindow(id: "host")
+            NSApplication.shared.activate()
+        }
+        Button("Listen...") {
+            model.selectedSection = .listen
             openWindow(id: "host")
             NSApplication.shared.activate()
         }

@@ -28,7 +28,10 @@ const props = defineProps<{
   size: LyricsSize;
 }>();
 
-const emit = defineEmits<{ seek: [positionMs: number] }>();
+const emit = defineEmits<{
+  seek: [positionMs: number];
+  'follow-change': [following: boolean];
+}>();
 
 const scale = computed(() => lyricsScales[props.size]);
 
@@ -38,6 +41,7 @@ function seekToLine(line: LyricLine): void {
 }
 
 const container = ref<HTMLElement | null>(null);
+const following = ref(true);
 
 // Every sounding line is active. A background vocal overlaps its main line, so both can be active at once.
 const activeIndices = computed(() =>
@@ -198,6 +202,7 @@ watch(
     collectWordElements();
     sweepSignature = '';
     sweepingLines = new Set();
+    setFollowing(true);
     syncWordFills(true);
 
     if (props.playing) startFrames();
@@ -260,9 +265,47 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
-function stopFollowing(): void {
+function cancelFollowAnimation(): void {
   if (followFrame !== null) cancelAnimationFrame(followFrame);
   followFrame = null;
+}
+
+function setFollowing(value: boolean): void {
+  if (following.value === value) return;
+  following.value = value;
+  emit('follow-change', value);
+}
+
+function pauseFollowing(): void {
+  setFollowing(false);
+  cancelFollowAnimation();
+}
+
+function pauseForScrollKey(event: KeyboardEvent): void {
+  const scrollKeys = [
+    'ArrowDown',
+    'ArrowUp',
+    'End',
+    'Home',
+    'PageDown',
+    'PageUp',
+    ' ',
+  ];
+
+  if (!scrollKeys.includes(event.key)) return;
+
+  if (event.key === ' ' && event.target !== userScroller) return;
+
+  pauseFollowing();
+}
+
+function pauseForScrollbarPointer(event: PointerEvent): void {
+  if (event.target === userScroller) pauseFollowing();
+}
+
+function followCurrentLine(): void {
+  setFollowing(true);
+  void nextTick(() => follow(false));
 }
 
 function prefersReducedMotion(): boolean {
@@ -286,7 +329,7 @@ function follow(animated: boolean): void {
     (targetRect.top - scrollerRect.top) -
     (scroller.clientHeight - targetRect.height) / 2;
 
-  stopFollowing();
+  cancelFollowAnimation();
 
   if (!animated || prefersReducedMotion()) {
     scroller.scrollTop = to;
@@ -315,7 +358,8 @@ let resizeObserver: ResizeObserver | null = null;
 
 watch(newestIndex, async () => {
   await nextTick();
-  follow(true);
+
+  if (following.value) follow(true);
 });
 
 onMounted(() => {
@@ -326,14 +370,18 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange);
   follow(false);
   userScroller = container.value ? scrollerOf(container.value) : null;
-  userScroller?.addEventListener('wheel', stopFollowing, { passive: true });
-  userScroller?.addEventListener('touchstart', stopFollowing, {
+  userScroller?.addEventListener('wheel', pauseFollowing, { passive: true });
+  userScroller?.addEventListener('touchmove', pauseFollowing, {
     passive: true,
   });
+  userScroller?.addEventListener('pointerdown', pauseForScrollbarPointer);
+  userScroller?.addEventListener('keydown', pauseForScrollKey);
 
   // The box changes height when the layout does, such as entering full screen. The newest line is centred again.
   if (userScroller) {
-    resizeObserver = new ResizeObserver(() => follow(false));
+    resizeObserver = new ResizeObserver(() => {
+      if (following.value) follow(false);
+    });
     resizeObserver.observe(userScroller);
   }
 });
@@ -341,11 +389,15 @@ onMounted(() => {
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange);
   stopFrames();
-  stopFollowing();
+  cancelFollowAnimation();
   resizeObserver?.disconnect();
-  userScroller?.removeEventListener('wheel', stopFollowing);
-  userScroller?.removeEventListener('touchstart', stopFollowing);
+  userScroller?.removeEventListener('wheel', pauseFollowing);
+  userScroller?.removeEventListener('touchmove', pauseFollowing);
+  userScroller?.removeEventListener('pointerdown', pauseForScrollbarPointer);
+  userScroller?.removeEventListener('keydown', pauseForScrollKey);
 });
+
+defineExpose({ followCurrentLine });
 </script>
 
 <template>
@@ -370,6 +422,8 @@ onUnmounted(() => {
       :data-newest="index === newestIndex ? 'true' : undefined"
       :role="timed ? 'button' : undefined"
       :tabindex="timed ? 0 : undefined"
+      :aria-label="timed ? `Seek to ${line.text}` : undefined"
+      :aria-current="index === newestIndex && timed ? 'true' : undefined"
       @click="seekToLine(line)"
       @keydown.enter="seekToLine(line)"
       @keydown.space.prevent="seekToLine(line)"
@@ -496,6 +550,10 @@ onUnmounted(() => {
 .line[role='button'] {
   cursor: pointer;
   border-radius: var(--radius-control);
+}
+
+.line[role='button']:focus-visible {
+  outline: none;
 }
 
 .line[role='button']:hover .line-text {

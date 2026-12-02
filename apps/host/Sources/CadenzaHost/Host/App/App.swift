@@ -13,7 +13,7 @@ struct CadenzaHostApp: App {
                 .task { if model.onboardingComplete { await model.start() } }
                 .background(HostLaunchBridge(model: model, delegate: delegate))
         }
-        .defaultSize(width: 800, height: 650)
+        .defaultSize(width: 1_160, height: 760)
         .commands { LogsCommands(model: model) }
         MenuBarExtra("Cadenza Host", systemImage: "waveform", isInserted: $showMenuBarIcon) {
             HostMenu(model: model)

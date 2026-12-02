@@ -370,7 +370,7 @@ class RemoteUiTest {
         compose.onNodeWithText("Requested by Living room").assertIsDisplayed()
         compose.onNodeWithContentDescription("Playback position").assertIsDisplayed()
         compose.onNodeWithContentDescription("Resume in Cadenza Host").assertIsDisplayed()
-        captureEvidence(compose, "integrated-lyrics-large-text")
+        captureEvidence(compose, "lyrics-reference-phone-large-text-v2")
     }
 
     @Test
@@ -381,7 +381,7 @@ class RemoteUiTest {
         compose.onNodeWithContentDescription("Lyrics").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Synchronization paused.").assertIsDisplayed()
-        captureEvidence(compose, "integrated-lyrics-tablet-dark")
+        captureEvidence(compose, "lyrics-reference-tablet-dark-v2")
     }
 
     @Test
@@ -662,7 +662,7 @@ class RemoteUiTest {
         compose.onAllNodesWithText("Timed by", substring = true).assertCountEquals(0)
         compose.onNodeWithText("I sing with you").assertIsNotSelected()
         compose.onNodeWithText("The night awakens").assertIsNotSelected()
-        captureEvidence(compose, "lyrics-tablet")
+        captureEvidence(compose, "lyrics-reference-tablet-cached-v2")
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)

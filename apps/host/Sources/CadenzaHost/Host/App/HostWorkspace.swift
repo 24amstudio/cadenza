@@ -9,6 +9,7 @@ struct HostWorkspace: View {
         NavigationSplitView {
             List(selection: $model.selectedSection) {
                 Section("Cadenza Host") {
+                    sidebarRow(.listen)
                     sidebarRow(.nowPlaying)
                     sidebarRow(.remotes)
                     sidebarRow(.logs)
@@ -51,6 +52,7 @@ struct HostWorkspace: View {
 
     @ViewBuilder private var detail: some View {
         switch model.selectedSection {
+        case .listen: HostClientScreen(model: model)
         case .nowPlaying: NowPlayingScreen(model: model)
         case .remotes: RemotesScreen(model: model)
         case .logs: LogsScreen(model: model)

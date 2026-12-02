@@ -52,10 +52,7 @@ cd "$host_root"
 binary_root="$(/usr/bin/swift build -c release --arch arm64 --show-bin-path)"
 mlx_bundle="$binary_root/mlx-swift_Cmlx.bundle"
 if [[ ! -f "$mlx_bundle/Contents/Resources/default.metallib" ]]; then
-  xcode_build_root="$host_root/.build/xcode-metal"
-  /usr/bin/xcodebuild -scheme CadenzaHost -configuration Release -destination 'platform=macOS,arch=arm64' \
-    -derivedDataPath "$xcode_build_root" -onlyUsePackageVersionsFromResolvedFile build
-  mlx_bundle="$xcode_build_root/Build/Products/Release/mlx-swift_Cmlx.bundle"
+  mlx_bundle="$(/bin/bash "$script_directory/build-metal.sh")"
 fi
 [[ -f "$mlx_bundle/Contents/Resources/default.metallib" ]] || {
   printf '%s\n' 'The MLX Metal shader bundle was not built; check the Xcode Metal toolchain.' >&2

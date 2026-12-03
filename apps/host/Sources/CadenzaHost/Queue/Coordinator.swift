@@ -354,7 +354,8 @@ final class QueueCoordinator {
             } else {
                 issue =
                     unresolved
-                    ? "Some saved requests need a match in Cadenza Host's Music settings before queue edits resume." : nil
+                    ? "Some saved requests need a match in Cadenza Host's Music settings before queue edits resume."
+                    : nil
             }
         }
         if refreshQuality, now - lastQualityAt > Self.qualityIntervalMs, !connectedRemoteIds().isEmpty,
@@ -571,7 +572,8 @@ final class QueueCoordinator {
         }
         try store.authorize(actor: actor, command: command, entryId: target)
         guard !action.kind.hasPrefix("queue.") || synchronized else {
-            throw CadenzaError.failure("native_queue_unavailable", issue ?? "Music's queue has not been read yet. Try again in a moment.")
+            throw CadenzaError.failure(
+                "native_queue_unavailable", issue ?? "Music's queue has not been read yet. Try again in a moment.")
         }
         // Music ignores these requests while no song is loaded, so dispatching one could never be confirmed.
         if ["queue.enqueue", "queue.play_next"].contains(action.kind), current == nil {

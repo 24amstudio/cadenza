@@ -3,7 +3,8 @@ import Testing
 @testable import CadenzaHost
 
 struct RequestMatchingTests {
-    private func candidate(_ id: String, title: String = "Song", artist: String = "Artist") -> RequestMatching.Candidate {
+    private func candidate(_ id: String, title: String = "Song", artist: String = "Artist") -> RequestMatching.Candidate
+    {
         RequestMatching.Candidate(id: id, title: title, artist: artist)
     }
 

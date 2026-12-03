@@ -14,7 +14,9 @@ struct SettingsQueueSection: View {
             } header: {
                 Text("Queue")
             } footer: {
-                Text("Cadenza Host matches saved requests to Music on its own. Only requests it cannot match safely appear here.")
+                Text(
+                    "Cadenza Host matches saved requests to Music on its own. Only requests it cannot match safely appear here."
+                )
             }
             .confirmationDialog(
                 "Remove this saved request?", isPresented: isConfirmingRemoval, titleVisibility: .visible,

@@ -45,6 +45,7 @@ if [[ -f "$web_output/index.html" ]]; then
   cp -R "$web_output" "$host_root/Resources/WebRemote"
 else
   printf '%s\n' 'Cadenza Web is not bundled; run bun run generate in apps/web first to include it.' >&2
+  if [[ "$profile" == production ]]; then exit 1; fi
 fi
 
 cd "$host_root"

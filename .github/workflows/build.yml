@@ -149,7 +149,8 @@ jobs:
         if: matrix.platform == 'host'
         working-directory: apps/web
         run: |
-          export SYSTEM_BUN="$(command -v bun)"
+          SYSTEM_BUN="$(command -v bun)"
+          export SYSTEM_BUN
           "$SYSTEM_BUN" install --frozen-lockfile
           "$SYSTEM_BUN" run generate
           test -f .output/public/index.html

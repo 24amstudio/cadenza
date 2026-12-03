@@ -141,6 +141,19 @@ jobs:
           /usr/bin/codesign --force --sign "$MACOS_SIGNING_IDENTITY" --keychain "$keychain" --timestamp=none "$signing_probe"
           /usr/bin/codesign --verify --strict "$signing_probe"
           echo "CADENZA_MACOS_SIGNING_IDENTITY=$MACOS_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: matrix.platform == 'host'
+        with:
+          bun-version: '1.4.4'
+      - name: Generate Cadenza Web
+        if: matrix.platform == 'host'
+        working-directory: apps/web
+        run: |
+          export SYSTEM_BUN="$(command -v bun)"
+          "$SYSTEM_BUN" install --frozen-lockfile
+          "$SYSTEM_BUN" run generate
+          test -f .output/public/index.html
+          test ! -e .output/server
       - name: Build Production Host archive
         if: matrix.platform == 'host'
         env:

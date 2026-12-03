@@ -4,6 +4,8 @@ Version 0.4, 26 October 2026. Intended implementers are the developers of Cadenz
 
 ## Scope and terminology
 
+The checked-in product version is **0.5.1**. The LAN protocol remains version 1, with optional fields and capability-gated messages for compatible additions.
+
 **Cadenza** connects music playback, shared queues and lyrics, local clipboard sharing, and supported TV and audio outputs. **Cadenza Host** is the macOS companion that controls the existing Music.app. **Cadenza Remote** is the native Android interface; the Host also serves a browser Remote and TV stage. One Host serves multiple simultaneously paired Remotes on a local network. Music.app remains the source of Apple Music playback, and supported output routes can send its audio to other devices.
 
 The Host runs on a supported Apple silicon Mac with macOS 26 or newer. The Remote runs on a supported Android device with Android 12 / API 31 or newer. English is the initial translation target. Personal use without paid Apple Developer membership is a mandatory constraint.

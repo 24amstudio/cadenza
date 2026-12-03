@@ -21,7 +21,7 @@ final class StereoCenterSuppressor: SingSeparator, @unchecked Sendable {
         return 20
     }
 
-    func process(_ input: SingAudioBuffer, vocalPercent: Int) throws -> SingAudioBuffer {
+    func process(_ input: SingAudioBuffer) throws -> SingAudioBuffer {
         guard input.format.channelCount == 2,
             let source = input.samples.floatChannelData,
             let output = AVAudioPCMBuffer(
@@ -30,9 +30,7 @@ final class StereoCenterSuppressor: SingSeparator, @unchecked Sendable {
         else {
             throw SingAudioError.unavailable("The stereo fallback received an unsupported audio buffer.")
         }
-        guard (0...100).contains(vocalPercent) else { throw SingAudioError.invalidMix }
         output.frameLength = input.samples.frameLength
-        let vocal = Float(vocalPercent) / 100
         let bass = currentBassFilter(for: input.format.sampleRate)
         let left = source[0]
         let right = source[1]
@@ -40,16 +38,16 @@ final class StereoCenterSuppressor: SingSeparator, @unchecked Sendable {
         let renderedRight = output.floatChannelData![1]
         for index in 0..<Int(input.samples.frameLength) {
             let mid = (left[index] + right[index]) * 0.5
-            let side = (left[index] - right[index]) * 0.5
             let low = bass.process(mid)
-            let center = low + (mid - low) * vocal
-            renderedLeft[index] = side + center
-            renderedRight[index] = -side + center
+            let vocal = mid - low
+            renderedLeft[index] = vocal
+            renderedRight[index] = vocal
         }
         return SingAudioBuffer(
             format: input.format,
             frameCount: Int(output.frameLength),
-            samples: output)
+            samples: output,
+            samplePosition: input.samplePosition)
     }
 
     private func currentBassFilter(for sampleRate: Double) -> LowPassBiquad {

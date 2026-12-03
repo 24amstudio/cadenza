@@ -1,4 +1,5 @@
 import AVFAudio
+import Foundation
 import XCTest
 
 @testable import CadenzaHost
@@ -14,7 +15,6 @@ final class SingAudioPipelineTests: XCTestCase {
         let pipeline = SingAudioPipeline(
             separator: PipelineTestSeparator(),
             output: output,
-            mixState: SingMixState(),
             onFailure: { _ in XCTFail("The pass-through separator should not fail.") })
 
         let processed = expectation(description: "processed buffer")
@@ -39,7 +39,6 @@ final class SingAudioPipelineTests: XCTestCase {
         let pipeline = SingAudioPipeline(
             separator: PipelineStreamingTestSeparator(),
             output: output,
-            mixState: SingMixState(),
             onFailure: { _ in XCTFail("The streaming separator should not fail.") })
 
         pipeline.start()
@@ -60,7 +59,6 @@ final class SingAudioPipelineTests: XCTestCase {
         let pipeline = SingAudioPipeline(
             separator: PipelineFailingFlushSeparator(),
             output: output,
-            mixState: SingMixState(),
             onFailure: { _ in failure.fulfill() })
 
         pipeline.start()
@@ -78,7 +76,6 @@ final class SingAudioPipelineTests: XCTestCase {
         let pipeline = SingAudioPipeline(
             separator: separator,
             output: output,
-            mixState: SingMixState(),
             onFailure: { _ in XCTFail("The gated separator should not fail.") })
 
         pipeline.start()
@@ -95,6 +92,32 @@ final class SingAudioPipelineTests: XCTestCase {
         XCTAssertEqual(output.count, 8)
     }
 
+    func testPipelineReportsCaptureDropWhenPendingLimitIsReached() throws {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+        let separator = PipelineGatedSeparator()
+        let output = PipelineTestOutput()
+        let dropped = DispatchSemaphore(value: 0)
+        let pipeline = SingAudioPipeline(
+            separator: separator,
+            output: output,
+            onFailure: { _ in XCTFail("The gated separator should not fail.") },
+            onInputDropped: { dropped.signal() })
+
+        pipeline.start()
+        for _ in 0...(SingAudioBufferPool.captureBlockCount + 2) {
+            let samples = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1))
+            samples.frameLength = 1
+            pipeline.submit(
+                SingAudioBuffer(
+                    format: SingAudioFormat(sampleRate: 48_000, channelCount: 2), frameCount: 1, samples: samples))
+        }
+
+        XCTAssertEqual(dropped.wait(timeout: .now() + 1), .success)
+        XCTAssertEqual(dropped.wait(timeout: .now() + 0.05), .timedOut)
+        separator.release()
+        pipeline.stop()
+    }
+
     func testFlushDropsOutputOfBuffersSubmittedBeforeTheFlush() throws {
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
         func sample() throws -> SingAudioBuffer {
@@ -108,7 +131,6 @@ final class SingAudioPipelineTests: XCTestCase {
         let pipeline = SingAudioPipeline(
             separator: separator,
             output: output,
-            mixState: SingMixState(),
             onFailure: { _ in XCTFail("The gated separator should not fail.") })
 
         pipeline.start()
@@ -120,6 +142,35 @@ final class SingAudioPipelineTests: XCTestCase {
 
         XCTAssertEqual(output.count, 1)
     }
+
+    func testSuspensionDiscardsInFlightStreamingWorkWithoutFinishingTheStream() async throws {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+        let samples = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1))
+        samples.frameLength = 1
+        let input = SingAudioBuffer(
+            format: SingAudioFormat(sampleRate: 48_000, channelCount: 2), frameCount: 1, samples: samples)
+        let separator = PipelineSuspensionTestSeparator()
+        let output = PipelineTestOutput()
+        let pipeline = SingAudioPipeline(
+            separator: separator,
+            output: output,
+            onFailure: { _ in XCTFail("The streaming separator should not fail.") })
+
+        pipeline.start()
+        pipeline.submit(input)
+        XCTAssertTrue(waitForPipelineSignal(separator.started))
+        pipeline.beginSuspension()
+        separator.release()
+        await pipeline.finishSuspension()
+
+        XCTAssertEqual(output.count, 0)
+        XCTAssertEqual(separator.finishCount, 0)
+        XCTAssertTrue(separator.discarded)
+    }
+}
+
+private func waitForPipelineSignal(_ semaphore: DispatchSemaphore) -> Bool {
+    semaphore.wait(timeout: .now() + 1) == .success
 }
 
 private final class PipelineTestSeparator: SingSeparator, @unchecked Sendable {
@@ -128,7 +179,7 @@ private final class PipelineTestSeparator: SingSeparator, @unchecked Sendable {
 
     func prepare(format: SingAudioFormat) async throws -> Int64 { 0 }
 
-    func process(_ input: SingAudioBuffer, vocalPercent: Int) throws -> SingAudioBuffer { input }
+    func process(_ input: SingAudioBuffer) throws -> SingAudioBuffer { input }
 }
 
 private class PipelineStreamingTestSeparator: SingStreamingSeparator, @unchecked Sendable {
@@ -138,9 +189,9 @@ private class PipelineStreamingTestSeparator: SingStreamingSeparator, @unchecked
 
     func prepare(format: SingAudioFormat) async throws -> Int64 { 0 }
 
-    func process(_ input: SingAudioBuffer, vocalPercent: Int) throws -> SingAudioBuffer { input }
+    func process(_ input: SingAudioBuffer) throws -> SingAudioBuffer { input }
 
-    func processStreaming(_ input: SingAudioBuffer, vocalPercent: Int) throws -> [SingAudioBuffer] {
+    func processStreaming(_ input: SingAudioBuffer, samplePosition: Int64) throws -> [SingAudioBuffer] {
         pending = input
         return []
     }
@@ -157,9 +208,9 @@ private final class PipelineFailingFlushSeparator: SingStreamingSeparator, @unch
 
     func prepare(format: SingAudioFormat) async throws -> Int64 { 0 }
 
-    func process(_ input: SingAudioBuffer, vocalPercent: Int) throws -> SingAudioBuffer { input }
+    func process(_ input: SingAudioBuffer) throws -> SingAudioBuffer { input }
 
-    func processStreaming(_ input: SingAudioBuffer, vocalPercent: Int) throws -> [SingAudioBuffer] {
+    func processStreaming(_ input: SingAudioBuffer, samplePosition: Int64) throws -> [SingAudioBuffer] {
         []
     }
 
@@ -179,9 +230,9 @@ private final class PipelineGatedSeparator: SingStreamingSeparator, @unchecked S
 
     func prepare(format: SingAudioFormat) async throws -> Int64 { 0 }
 
-    func process(_ input: SingAudioBuffer, vocalPercent: Int) throws -> SingAudioBuffer { input }
+    func process(_ input: SingAudioBuffer) throws -> SingAudioBuffer { input }
 
-    func processStreaming(_ input: SingAudioBuffer, vocalPercent: Int) throws -> [SingAudioBuffer] {
+    func processStreaming(_ input: SingAudioBuffer, samplePosition: Int64) throws -> [SingAudioBuffer] {
         if holdsFirstCall {
             holdsFirstCall = false
             gate.wait()
@@ -192,6 +243,40 @@ private final class PipelineGatedSeparator: SingStreamingSeparator, @unchecked S
     func finishStreaming() throws -> [SingAudioBuffer] { [] }
 }
 
+private final class PipelineSuspensionTestSeparator: SingStreamingSeparator, @unchecked Sendable {
+    let backend = "test-suspension"
+    let modelRevision = "test-suspension-1"
+    let started = DispatchSemaphore(value: 0)
+    private let gate = DispatchSemaphore(value: 0)
+    private var pending: SingAudioBuffer?
+    private(set) var finishCount = 0
+    private(set) var discarded = false
+
+    func release() { gate.signal() }
+
+    func prepare(format: SingAudioFormat) async throws -> Int64 { 0 }
+
+    func process(_ input: SingAudioBuffer) throws -> SingAudioBuffer { input }
+
+    func processStreaming(_ input: SingAudioBuffer, samplePosition: Int64) throws -> [SingAudioBuffer] {
+        started.signal()
+        gate.wait()
+        pending = input
+        return [input]
+    }
+
+    func finishStreaming() throws -> [SingAudioBuffer] {
+        finishCount += 1
+        defer { pending = nil }
+        return pending.map { [$0] } ?? []
+    }
+
+    func discardStreamingState() {
+        pending = nil
+        discarded = true
+    }
+}
+
 private final class PipelineTestOutput: SingOutputSink, @unchecked Sendable {
     private let lock = NSLock()
     private(set) var count = 0
@@ -200,7 +285,7 @@ private final class PipelineTestOutput: SingOutputSink, @unchecked Sendable {
 
     func start(format: SingAudioFormat) throws {}
 
-    func enqueue(_ buffer: SingAudioBuffer) {
+    func enqueueStem(_ buffer: SingAudioBuffer, samplePosition: Int64) {
         lock.lock()
         count += 1
         let callback = onEnqueue

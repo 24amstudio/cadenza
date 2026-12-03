@@ -16,8 +16,6 @@ enum HostOperatingBudget: String, Sendable, Codable, Comparable {
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rank < rhs.rank }
 
-    /// New Sing separation starts only below the constrained tier. A session already running is not interrupted here.
-    var allowsSingInference: Bool { self < .constrained }
 }
 
 /// A thermal level, mirrored from `ProcessInfo` so the policy stays pure and testable.
@@ -25,12 +23,21 @@ enum HostThermalLevel: Sendable {
     case nominal, fair, serious, critical
 }
 
+enum HostSingPauseReason: String, Equatable, Sendable {
+    case thermalPressure = "thermal_pressure"
+    case lowPowerMode = "low_power_mode"
+    case lowBattery = "low_battery"
+}
+
 struct HostPowerState: Equatable, Sendable {
     var thermal: HostThermalLevel
     var lowPowerMode: Bool
+    var batteryPercent: Int? = nil
 }
 
 enum HostBudgetPolicy {
+    static let minimumSingBatteryPercent = 15
+
     /// Thermal pressure sets the tier. Low Power Mode lifts an unrestricted tier to balanced, and never lowers a tier.
     static func budget(for state: HostPowerState) -> HostOperatingBudget {
         let thermal: HostOperatingBudget
@@ -41,5 +48,17 @@ enum HostBudgetPolicy {
         case .critical: thermal = .survival
         }
         return state.lowPowerMode ? max(thermal, .balanced) : thermal
+    }
+
+    static func singPauseReason(for state: HostPowerState) -> HostSingPauseReason? {
+        switch state.thermal {
+        case .serious, .critical: return .thermalPressure
+        case .nominal, .fair: break
+        }
+        if state.lowPowerMode { return .lowPowerMode }
+        if let batteryPercent = state.batteryPercent, batteryPercent < minimumSingBatteryPercent {
+            return .lowBattery
+        }
+        return nil
     }
 }

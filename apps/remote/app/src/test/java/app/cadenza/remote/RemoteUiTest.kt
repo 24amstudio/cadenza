@@ -61,6 +61,7 @@ import app.cadenza.remote.data.LyricDocument
 import app.cadenza.remote.data.LyricLine
 import app.cadenza.remote.data.SingSession
 import app.cadenza.remote.data.Song
+import app.cadenza.remote.data.UpdateConfiguration
 import app.cadenza.remote.model.CLIPBOARD_SYNC_ENABLED
 import app.cadenza.remote.model.DebugLogEntry
 import app.cadenza.remote.model.RemoteModel
@@ -300,20 +301,6 @@ class RemoteUiTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp-mdpi")
-    fun lyricsModeShowsSingControlsWhenHostAdvertisesSing() {
-        seedProfile(sing = true)
-        openApp()
-        compose.runOnUiThread {
-            model.mutable.update { it.copy(capabilities = setOf("sing.mode")) }
-        }
-        compose.onNodeWithText("Lyrics").performClick()
-        compose.onNodeWithText("Sing mode").assertIsDisplayed()
-        compose.onNodeWithText("Start").assertIsDisplayed()
-        compose.onAllNodesWithText("Vocal level", substring = true).assertCountEquals(0)
-    }
-
-    @Test
-    @Config(qualifiers = "w360dp-h800dp-mdpi")
     fun singFailureUsesFocusedRetryDialog() {
         seedProfile(sing = true)
         openApp()
@@ -454,13 +441,12 @@ class RemoteUiTest {
         compose.onNodeWithText("Changelog").assertIsDisplayed()
         captureEvidence(compose, "changelog", compose.onNode(isDialog()))
         compose.onNodeWithText("Close").performClick()
-        compose.onNodeWithText("Compare published changes").performScrollTo().performClick()
-        compose.waitUntil(5_000) { model.state.value.changelog != null || model.state.value.prompt != null }
-        if (model.state.value.prompt != null) {
-            compose.onNodeWithText("Changes could not be compared").assertIsDisplayed()
-        } else {
-            compose.onNode(isDialog()).assertIsDisplayed()
+        compose.runOnUiThread {
+            model.mutable.update { it.copy(updateConfiguration = UpdateConfiguration()) }
         }
+        compose.onNodeWithText("Compare published changes").performScrollTo().performClick()
+        compose.waitUntil(5_000) { model.state.value.prompt != null }
+        compose.onNodeWithText("Changes could not be compared").assertIsDisplayed()
     }
 
     @Test

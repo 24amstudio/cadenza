@@ -15,6 +15,7 @@
         "thermal": {
           "enum": ["nominal", "fair", "serious", "critical"]
         },
+        "sing_runtime_status": { "$ref": "#/$defs/singRuntimeStatus" },
         "preference": {
           "enum": [
             "latency",
@@ -171,6 +172,39 @@
             "confidence": { "enum": ["low", "medium", "high"] }
           },
           "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "device": { "const": "remote" } } },
+          "then": {
+            "not": {
+              "properties": { "sing_runtime_status": {} },
+              "required": ["sing_runtime_status"]
+            }
+          }
+        }
+      ]
+    },
+    "singRuntimeState": {
+      "enum": [
+        "off",
+        "warming",
+        "active",
+        "paused_thermal",
+        "bypassed_overload"
+      ]
+    },
+    "singRuntimeStatus": {
+      "type": "object",
+      "required": ["sing_state"],
+      "properties": {
+        "sing_state": { "$ref": "#/$defs/singRuntimeState" },
+        "sing_pause_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
         }
       },
       "additionalProperties": false

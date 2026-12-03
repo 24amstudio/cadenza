@@ -53,4 +53,20 @@ struct HostStatusSummaryTests {
         #expect(RemoteStatusSummary.thermalLabel("critical") == "Critical")
         #expect(RemoteStatusSummary.hostLine(power: nil, thermal: "fair") == "Thermal pressure Fair")
     }
+
+    @Test func singRuntimeStatusUsesTheProtocolKeysWithoutInventedMeasurements() throws {
+        let status = SessionStatus(
+            reportedAtMs: 1,
+            device: "host",
+            paths: [],
+            singRuntimeStatus: SingRuntimeStatus(
+                singState: .pausedThermal,
+                singPauseReason: "thermal_pressure"))
+
+        let object = try #require(try JSONSerialization.jsonObject(with: Wire.encode(status)) as? [String: Any])
+        let runtime = try #require(object["sing_runtime_status"] as? [String: Any])
+        #expect(runtime["sing_state"] as? String == "paused_thermal")
+        #expect(runtime["sing_pause_reason"] as? String == "thermal_pressure")
+        #expect(object["resources"] == nil)
+    }
 }

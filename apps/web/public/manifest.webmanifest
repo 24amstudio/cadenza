@@ -1,6 +1,7 @@
 {
   "name": "Cadenza Remote",
   "short_name": "Cadenza",
+  "version": "0.5.1",
   "description": "Control the music playing on your Cadenza Host.",
   "start_url": "./",
   "scope": "./",

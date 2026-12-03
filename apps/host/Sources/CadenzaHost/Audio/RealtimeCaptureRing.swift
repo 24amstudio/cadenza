@@ -9,6 +9,11 @@ import Synchronization
 /// into pooled buffers, and calls the capture receiver. A full ring drops the newest block, which keeps the realtime
 /// path bounded without growing memory.
 final class RealtimeCaptureRing: @unchecked Sendable {
+    struct DropCounts: Equatable, Sendable {
+        let blocks: Int64
+        let frames: Int64
+    }
+
     /// One published block. The slot stays reserved until `release` returns it to the producer. `hostTime` is the device
     /// clock time of its first sample, in mach absolute time.
     struct Read {
@@ -16,6 +21,7 @@ final class RealtimeCaptureRing: @unchecked Sendable {
         let frameCount: Int
         let channelCount: Int
         let hostTime: UInt64
+        let samplePosition: Int64
     }
 
     let channelCount: Int
@@ -24,6 +30,10 @@ final class RealtimeCaptureRing: @unchecked Sendable {
     private let samples: UnsafeMutablePointer<Float>
     private let frameCounts: UnsafeMutablePointer<Int>
     private let hostTimes: UnsafeMutablePointer<UInt64>
+    private let samplePositions: UnsafeMutablePointer<Int64>
+    private let captureFrame = Atomic<Int64>(0)
+    private let droppedBlocks = Atomic<Int64>(0)
+    private let droppedFrames = Atomic<Int64>(0)
     private let writeIndex = Atomic<Int>(0)
     private let readIndex = Atomic<Int>(0)
     private let wake = DispatchSemaphore(value: 0)
@@ -38,9 +48,11 @@ final class RealtimeCaptureRing: @unchecked Sendable {
         samples = UnsafeMutablePointer<Float>.allocate(capacity: channelCount * frameCapacity * slotCount)
         frameCounts = UnsafeMutablePointer<Int>.allocate(capacity: slotCount)
         hostTimes = UnsafeMutablePointer<UInt64>.allocate(capacity: slotCount)
+        samplePositions = UnsafeMutablePointer<Int64>.allocate(capacity: slotCount)
         samples.initialize(repeating: 0, count: channelCount * frameCapacity * slotCount)
         frameCounts.initialize(repeating: 0, count: slotCount)
         hostTimes.initialize(repeating: 0, count: slotCount)
+        samplePositions.initialize(repeating: 0, count: slotCount)
     }
 
     deinit {
@@ -50,10 +62,18 @@ final class RealtimeCaptureRing: @unchecked Sendable {
         frameCounts.deallocate()
         hostTimes.deinitialize(count: slotCount)
         hostTimes.deallocate()
+        samplePositions.deinitialize(count: slotCount)
+        samplePositions.deallocate()
     }
 
     /// True after `stop`. The consumer exits on its next pass.
     var isStopped: Bool { stopped.load(ordering: .acquiring) }
+
+    var dropCounts: DropCounts {
+        DropCounts(
+            blocks: droppedBlocks.load(ordering: .acquiring),
+            frames: droppedFrames.load(ordering: .acquiring))
+    }
 
     /// Waits up to `timeout` for a published block. The consumer only calls this; the producer never waits.
     func waitForFrames(timeout: DispatchTime) -> Bool {
@@ -62,25 +82,73 @@ final class RealtimeCaptureRing: @unchecked Sendable {
 
     /// Copies one device block straight from the IOProc pointer, so the realtime path never reads outside state.
     @inline(__always)
-    func write(_ inputData: UnsafePointer<AudioBufferList>, hostTime: UInt64 = 0) -> Bool {
+    func write(
+        _ inputData: UnsafePointer<AudioBufferList>,
+        hostTime: UInt64 = 0,
+        realtimeDryCapture: SingRealtimeDryCapture? = nil
+    ) -> Bool {
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inputData))
-        guard let first = buffers.first, first.mData != nil else { return false }
+        guard let first = buffers.first, first.mData != nil else {
+            recordDrop(frameCount: 0)
+            return false
+        }
         let frameCount =
             buffers.count >= 2
             ? Int(first.mDataByteSize) / MemoryLayout<Float>.size
             : Int(first.mDataByteSize) / (MemoryLayout<Float>.size * channelCount)
-        return write(buffers, frameCount: frameCount, hostTime: hostTime)
+        return write(
+            buffers,
+            frameCount: frameCount,
+            hostTime: hostTime,
+            realtimeDryCapture: realtimeDryCapture)
     }
 
     /// Copies one device block. Called only from the realtime IOProc, so it must stay allocation-free.
     ///
     /// `buffers` is planar when it holds one buffer per channel and interleaved when it holds a single buffer.
     @inline(__always)
-    func write(_ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, hostTime: UInt64 = 0) -> Bool {
-        guard frameCount > 0, frameCount <= frameCapacity, buffers.count > 0 else { return false }
+    func write(
+        _ buffers: UnsafeMutableAudioBufferListPointer,
+        frameCount: Int,
+        hostTime: UInt64 = 0,
+        realtimeDryCapture: SingRealtimeDryCapture? = nil
+    ) -> Bool {
+        guard frameCount > 0, buffers.count > 0 else {
+            recordDrop(frameCount: frameCount)
+            return false
+        }
+        if buffers.count == 1 {
+            guard
+                buffers[0].mNumberChannels >= channelCount,
+                buffers[0].mData != nil,
+                Int(buffers[0].mDataByteSize) >= frameCount * channelCount * MemoryLayout<Float>.size
+            else {
+                recordDrop(frameCount: frameCount)
+                return false
+            }
+        } else {
+            let planarCount = min(buffers.count, channelCount)
+            for channel in 0..<planarCount {
+                guard buffers[channel].mData != nil,
+                    Int(buffers[channel].mDataByteSize) >= frameCount * MemoryLayout<Float>.size
+                else {
+                    recordDrop(frameCount: frameCount)
+                    return false
+                }
+            }
+        }
+        let samplePosition = captureFrame.wrappingAdd(Int64(frameCount), ordering: .relaxed).oldValue
+        realtimeDryCapture?.captureDry(buffers, frameCount: frameCount, samplePosition: samplePosition)
+        guard frameCount <= frameCapacity else {
+            recordDrop(frameCount: frameCount)
+            return false
+        }
         let write = writeIndex.load(ordering: .relaxed)
         let read = readIndex.load(ordering: .acquiring)
-        guard write - read < slotCount else { return false }
+        guard write - read < slotCount else {
+            recordDrop(frameCount: frameCount)
+            return false
+        }
         let slot = write % slotCount
         let base = samples + slot * channelCount * frameCapacity
         if buffers.count >= 2 {
@@ -107,6 +175,7 @@ final class RealtimeCaptureRing: @unchecked Sendable {
         }
         frameCounts[slot] = frameCount
         hostTimes[slot] = hostTime
+        samplePositions[slot] = samplePosition
         writeIndex.store(write + 1, ordering: .releasing)
         wake.signal()
         return true
@@ -117,7 +186,12 @@ final class RealtimeCaptureRing: @unchecked Sendable {
         let read = readIndex.load(ordering: .relaxed)
         guard read < writeIndex.load(ordering: .acquiring) else { return nil }
         let slot = read % slotCount
-        return Read(slot: slot, frameCount: frameCounts[slot], channelCount: channelCount, hostTime: hostTimes[slot])
+        return Read(
+            slot: slot,
+            frameCount: frameCounts[slot],
+            channelCount: channelCount,
+            hostTime: hostTimes[slot],
+            samplePosition: samplePositions[slot])
     }
 
     /// Returns a block to the producer. Only the consumer calls this.
@@ -134,5 +208,11 @@ final class RealtimeCaptureRing: @unchecked Sendable {
     func stop() {
         stopped.store(true, ordering: .releasing)
         wake.signal()
+    }
+
+    @inline(__always)
+    private func recordDrop(frameCount: Int) {
+        droppedBlocks.wrappingAdd(1, ordering: .relaxed)
+        droppedFrames.wrappingAdd(Int64(max(0, frameCount)), ordering: .relaxed)
     }
 }

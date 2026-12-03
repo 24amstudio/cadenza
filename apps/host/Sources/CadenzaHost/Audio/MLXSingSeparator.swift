@@ -9,7 +9,7 @@ import SwiftRoFormer
 /// Application Support. The model is never bundled in the app or fetched while Sing is preparing.
 /// A one-second rolling window bounds steady-state processing latency; model
 /// preparation and native real-time performance are measured separately.
-final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
+final class MLXSingSeparator: SingStreamingSeparator, SingInferenceTimingSource, @unchecked Sendable {
     let backend = "mlx-mel-roformer"
 
     private static let modelRepository = "mlx-community/mel-roformer-kim-vocal-2-mlx"
@@ -21,6 +21,7 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
     // Overlap processed every second of audio twice, which the live budget cannot absorb.
     private let stepFrames = 44_100
     private let delayLock = NSLock()
+    private let inferenceTimingHandlerLock = NSLock()
     // Smoothed time to process one streaming window. Written on the DSP queue and read on the MainActor.
     private var smoothedWindowMs: Double?
     private var model: MelRoFormer?
@@ -30,8 +31,23 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
     private var overlapRight: [Float] = []
     private var streamFormat: AVAudioFormat?
     private var streamSingFormat: SingAudioFormat?
-    private var lastVocalPercent = 0
+    private var nextOutputSamplePosition: Int64?
+    private var expectedInputSamplePosition: Int64?
     private var measuredPrimeLatencyMs: Int64?
+    private var inferenceTimingHandlerValue: (@Sendable (Double) -> Void)?
+
+    var inferenceTimingHandler: (@Sendable (Double) -> Void)? {
+        get {
+            inferenceTimingHandlerLock.lock()
+            defer { inferenceTimingHandlerLock.unlock() }
+            return inferenceTimingHandlerValue
+        }
+        set {
+            inferenceTimingHandlerLock.lock()
+            inferenceTimingHandlerValue = newValue
+            inferenceTimingHandlerLock.unlock()
+        }
+    }
 
     func prepare(format: SingAudioFormat) async throws -> Int64 {
         guard format.channelCount == 2 else {
@@ -96,9 +112,8 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
 
     private func measurePrimeLatency() throws -> Int64 {
         let channel = [Float](repeating: 0, count: windowFrames)
-        let started = CFAbsoluteTimeGetCurrent()
-        _ = try infer(left: channel, right: channel)
-        return Int64(max(1, ((CFAbsoluteTimeGetCurrent() - started) * 1_000).rounded()))
+        let measurement = try SingInferenceTelemetry.measure { try infer(left: channel, right: channel) }
+        return Int64(max(1, measurement.durationMs.rounded()))
     }
 
     private struct ModelManifest: Decodable {
@@ -127,11 +142,11 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         }
     }
 
-    func process(_ input: SingAudioBuffer, vocalPercent: Int) throws -> SingAudioBuffer {
+    func process(_ input: SingAudioBuffer) throws -> SingAudioBuffer {
         guard model != nil else {
             throw SingAudioError.unavailable("The MLX separator is not prepared.")
         }
-        guard input.format.channelCount == 2, (0...100).contains(vocalPercent),
+        guard input.format.channelCount == 2,
             let channels = input.samples.floatChannelData
         else {
             throw SingAudioError.unavailable("The MLX separator received an unsupported audio buffer.")
@@ -150,21 +165,18 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         let sourceVocalsLeft = resample(vocals.left, to: sourceWindow)
         let sourceVocalsRight = resample(vocals.right, to: sourceWindow)
         return try makeBuffer(
-            left: sourceVocalsLeft.prefix(count).enumerated().map { index, vocal in
-                SingStemMixer.render(mix: sourceLeft[index], vocal: vocal, vocalPercent: vocalPercent)
-            },
-            right: sourceVocalsRight.prefix(count).enumerated().map { index, vocal in
-                SingStemMixer.render(mix: sourceRight[index], vocal: vocal, vocalPercent: vocalPercent)
-            },
+            left: Array(sourceVocalsLeft.prefix(count)),
+            right: Array(sourceVocalsRight.prefix(count)),
             format: input.samples.format,
-            singFormat: input.format)
+            singFormat: input.format,
+            samplePosition: input.samplePosition)
     }
 
-    func processStreaming(_ input: SingAudioBuffer, vocalPercent: Int) throws -> [SingAudioBuffer] {
+    func processStreaming(_ input: SingAudioBuffer, samplePosition: Int64) throws -> [SingAudioBuffer] {
         guard model != nil else {
             throw SingAudioError.unavailable("The MLX separator is not prepared.")
         }
-        guard input.format.channelCount == 2, (0...100).contains(vocalPercent),
+        guard input.format.channelCount == 2,
             let channels = input.samples.floatChannelData
         else {
             throw SingAudioError.unavailable("The MLX separator received an unsupported audio buffer.")
@@ -175,9 +187,13 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         {
             throw SingAudioError.unavailable("The MLX separator received a changing audio format.")
         }
+        if let expectedInputSamplePosition, expectedInputSamplePosition != samplePosition {
+            resetStream()
+        }
         streamFormat = input.samples.format
         streamSingFormat = input.format
-        lastVocalPercent = vocalPercent
+        if nextOutputSamplePosition == nil { nextOutputSamplePosition = samplePosition }
+        expectedInputSamplePosition = samplePosition + Int64(input.frameCount)
         left.append(contentsOf: UnsafeBufferPointer(start: channels[0], count: input.frameCount))
         right.append(contentsOf: UnsafeBufferPointer(start: channels[1], count: input.frameCount))
 
@@ -187,25 +203,21 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         while left.count >= sourceWindow {
             let sourceLeft = Array(left.prefix(sourceWindow))
             let sourceRight = Array(right.prefix(sourceWindow))
-            let started = CFAbsoluteTimeGetCurrent()
             let vocals = try infer(
                 left: resample(sourceLeft, to: windowFrames),
                 right: resample(sourceRight, to: windowFrames))
-            recordWindowTime(since: started)
             let sourceVocalsLeft = resample(vocals.left, to: sourceWindow)
             let sourceVocalsRight = resample(vocals.right, to: sourceWindow)
-            let outputLeft = mix(
-                sourceVocalsLeft, source: sourceLeft, overlap: overlapLeft,
-                count: sourceStep, vocalPercent: vocalPercent)
-            let outputRight = mix(
-                sourceVocalsRight, source: sourceRight, overlap: overlapRight,
-                count: sourceStep, vocalPercent: vocalPercent)
+            let outputLeft = blend(sourceVocalsLeft, overlap: overlapLeft, count: sourceStep)
+            let outputRight = blend(sourceVocalsRight, overlap: overlapRight, count: sourceStep)
             result.append(
                 try makeBuffer(
                     left: outputLeft,
                     right: outputRight,
                     format: input.samples.format,
-                    singFormat: input.format))
+                    singFormat: input.format,
+                    samplePosition: nextOutputSamplePosition))
+            nextOutputSamplePosition = (nextOutputSamplePosition ?? samplePosition) + Int64(sourceStep)
             overlapLeft = Array(sourceVocalsLeft.dropFirst(sourceStep))
             overlapRight = Array(sourceVocalsRight.dropFirst(sourceStep))
             left.removeFirst(sourceStep)
@@ -232,34 +244,22 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         let sourceVocalsRight = resample(vocals.right, to: sourceWindow)
         let firstCount = min(sourceStep, residualCount)
         let firstLeft = (0..<firstCount).map { index in
-            let vocal =
-                overlapLeft.isEmpty
-                ? sourceVocalsLeft[index]
-                : (overlapLeft[index] + sourceVocalsLeft[index]) * 0.5
-            return SingStemMixer.render(
-                mix: left[index], vocal: vocal, vocalPercent: lastVocalPercent)
+            overlapLeft.isEmpty ? sourceVocalsLeft[index] : (overlapLeft[index] + sourceVocalsLeft[index]) * 0.5
         }
         let firstRight = (0..<firstCount).map { index in
-            let vocal =
-                overlapRight.isEmpty
-                ? sourceVocalsRight[index]
-                : (overlapRight[index] + sourceVocalsRight[index]) * 0.5
-            return SingStemMixer.render(
-                mix: right[index], vocal: vocal, vocalPercent: lastVocalPercent)
+            overlapRight.isEmpty ? sourceVocalsRight[index] : (overlapRight[index] + sourceVocalsRight[index]) * 0.5
         }
-        let remainingLeft = (firstCount..<residualCount).map { index in
-            SingStemMixer.render(
-                mix: left[index], vocal: sourceVocalsLeft[index], vocalPercent: lastVocalPercent)
-        }
-        let remainingRight = (firstCount..<residualCount).map { index in
-            SingStemMixer.render(
-                mix: right[index], vocal: sourceVocalsRight[index], vocalPercent: lastVocalPercent)
-        }
+        let remainingLeft = Array(sourceVocalsLeft[firstCount..<residualCount])
+        let remainingRight = Array(sourceVocalsRight[firstCount..<residualCount])
         let finalLeft = firstLeft + remainingLeft
         let finalRight = firstRight + remainingRight
         output.append(
             try makeBuffer(
-                left: finalLeft, right: finalRight, format: format, singFormat: singFormat))
+                left: finalLeft,
+                right: finalRight,
+                format: format,
+                singFormat: singFormat,
+                samplePosition: nextOutputSamplePosition))
         resetStream()
         return output
     }
@@ -275,8 +275,7 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         resetStream()
     }
 
-    private func recordWindowTime(since started: CFAbsoluteTime) {
-        let elapsedMs = (CFAbsoluteTimeGetCurrent() - started) * 1_000
+    private func recordWindowTime(elapsedMs: Double) {
         delayLock.lock()
         defer { delayLock.unlock() }
         smoothedWindowMs = smoothedWindowMs.map { $0 * 0.8 + elapsedMs * 0.2 } ?? elapsedMs
@@ -290,27 +289,27 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
     private func infer(
         model: MelRoFormer, left: [Float], right: [Float]
     ) throws -> (left: [Float], right: [Float]) {
-        let audio = stacked(
-            [
-                MLXArray(left), MLXArray(right),
-            ],
-            axis: 0
-        ).expandedDimensions(axis: 0)
-        let separated = model(audio)
-        MLX.eval(separated)
-        let outputLeft = separated[0, 0, 0..<left.count].asArray(Float.self)
-        let outputRight = separated[0, 1, 0..<right.count].asArray(Float.self)
-        return (outputLeft, outputRight)
+        let measurement = SingInferenceTelemetry.measure {
+            let audio = stacked(
+                [
+                    MLXArray(left), MLXArray(right),
+                ],
+                axis: 0
+            ).expandedDimensions(axis: 0)
+            let separated = model(audio)
+            MLX.eval(separated)
+            let outputLeft = separated[0, 0, 0..<left.count].asArray(Float.self)
+            let outputRight = separated[0, 1, 0..<right.count].asArray(Float.self)
+            return (outputLeft, outputRight)
+        }
+        recordWindowTime(elapsedMs: measurement.durationMs)
+        inferenceTimingHandler?(measurement.durationMs)
+        return measurement.value
     }
 
-    private func mix(
-        _ vocals: [Float], source: [Float], overlap: [Float], count: Int, vocalPercent: Int
-    ) -> [Float] {
-        return (0..<count).map { index in
-            let vocal = vocals[index]
-            let blended = overlap.isEmpty ? vocal : (overlap[index] + vocal) * 0.5
-            return SingStemMixer.render(mix: source[index], vocal: blended, vocalPercent: vocalPercent)
-        }
+    private func blend(_ vocals: [Float], overlap: [Float], count: Int) -> [Float] {
+        guard !overlap.isEmpty else { return Array(vocals.prefix(count)) }
+        return (0..<count).map { index in (overlap[index] + vocals[index]) * 0.5 }
     }
 
     private func sourceWindowFrames(sampleRate: Double) -> Int {
@@ -337,7 +336,11 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
     }
 
     private func makeBuffer(
-        left: [Float], right: [Float], format: AVAudioFormat, singFormat: SingAudioFormat
+        left: [Float],
+        right: [Float],
+        format: AVAudioFormat,
+        singFormat: SingAudioFormat,
+        samplePosition: Int64?
     ) throws -> SingAudioBuffer {
         guard left.count == right.count,
             let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(left.count)),
@@ -346,7 +349,8 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         buffer.frameLength = AVAudioFrameCount(left.count)
         left.withUnsafeBufferPointer { channels[0].update(from: $0.baseAddress!, count: left.count) }
         right.withUnsafeBufferPointer { channels[1].update(from: $0.baseAddress!, count: right.count) }
-        return SingAudioBuffer(format: singFormat, frameCount: left.count, samples: buffer)
+        return SingAudioBuffer(
+            format: singFormat, frameCount: left.count, samples: buffer, samplePosition: samplePosition)
     }
 
     func unload() {
@@ -363,6 +367,7 @@ final class MLXSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         overlapRight.removeAll(keepingCapacity: true)
         streamFormat = nil
         streamSingFormat = nil
-        lastVocalPercent = 0
+        nextOutputSamplePosition = nil
+        expectedInputSamplePosition = nil
     }
 }

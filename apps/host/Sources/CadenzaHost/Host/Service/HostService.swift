@@ -106,7 +106,11 @@ final class HostService {
         }
         logger.log(.info, category: "host.lifecycle", action: "service.initialized", "Host service initialized")
         queue = QueueCoordinator(store: store, music: music, catalog: catalog)
-        sing.onSessionChanged = { [weak self] in self?.queue.publish() }
+        sing.onSessionChanged = { [weak self] in
+            guard let self else { return }
+            self.queue.publish()
+            self.broadcastHostStatus()
+        }
         queue.playbackDelayMs = { [weak self] in self?.sing.playbackDelayMs ?? 0 }
         queue.onTransportDispatched = { [weak self] action in
             if Self.interruptingPlaybackKinds.contains(action.kind) { self?.sing.interruptPlayback() }
@@ -597,7 +601,8 @@ final class HostService {
             effective: decision,
             preference: hostPolicy.preference,
             constraints: hostPolicy.constraints,
-            thermal: HostThermalLevel(ProcessInfo.processInfo.thermalState).wireName)
+            thermal: HostThermalLevel(ProcessInfo.processInfo.thermalState).wireName,
+            singRuntimeStatus: sing.runtimeStatus)
     }
 
     private func policy(for peer: NetworkService.Peer) -> HostTransportPolicy {

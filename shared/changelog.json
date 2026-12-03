@@ -2,6 +2,13 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.5.1",
+      "build": 17,
+      "changes": [
+        "Defines optional Sing runtime status and telemetry contracts. Telemetry delivery is capability-gated when implemented."
+      ]
+    },
+    {
       "version": "0.5.0",
       "build": 16,
       "changes": [

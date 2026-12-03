@@ -12,6 +12,12 @@
       "enum": ["current", "ready", "installing", "failed", "unavailable"]
     },
     "update_version": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "capabilities": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+    },
     "type": {
       "enum": [
         "pair",
@@ -54,6 +60,7 @@
         "transport.configure",
         "transport.configured",
         "session.status",
+        "sing.telemetry",
         "recommendation.passport",
         "recommendation.query",
         "recommendation.result",
@@ -382,7 +389,10 @@
     },
     "clipboard": { "$ref": "urn:cadence:protocol:v1:clipboard#/$defs/clip" },
     "wifi_share": { "$ref": "urn:cadence:protocol:v1:wifi#/$defs/share" },
-    "status": { "$ref": "urn:cadence:protocol:v1:status#/$defs/status" }
+    "status": { "$ref": "urn:cadence:protocol:v1:status#/$defs/status" },
+    "sing_telemetry": {
+      "$ref": "urn:cadence:protocol:v1:sing#/$defs/singTelemetrySnapshot"
+    }
   },
   "allOf": [
     {
@@ -434,6 +444,7 @@
     },
     { "$ref": "urn:cadence:protocol:v1:clipboard" },
     { "$ref": "urn:cadence:protocol:v1:wifi" },
+    { "$ref": "urn:cadence:protocol:v1:sing" },
     { "$ref": "urn:cadence:protocol:v1:media" },
     {
       "if": {
@@ -886,6 +897,12 @@
           },
           "heartbeat": {
             "type": "boolean"
+          },
+          "capabilities": {
+            "type": "array",
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1, "maxLength": 80 }
           },
           "request_id": {
             "$ref": "urn:cadence:protocol:v1:common#/$defs/uuid"

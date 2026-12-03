@@ -2,8 +2,11 @@ import Foundation
 
 enum SingStemMixer {
     static func render(mix: Float, vocal: Float, vocalPercent: Int) -> Float {
-        let ratio = Float(vocalPercent.clamped(to: 0...100)) / 100
-        let reconstructed = (mix - vocal) + vocal * ratio
+        render(mix: mix, vocal: vocal, vocalGain: Float(vocalPercent.clamped(to: 0...100)) / 100)
+    }
+
+    static func render(mix: Float, vocal: Float, vocalGain: Float) -> Float {
+        let reconstructed = (mix - vocal) + vocal * vocalGain
         return Swift.min(1, Swift.max(-1, reconstructed))
     }
 }

@@ -17,7 +17,8 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
     private var overlapRight: [Float] = []
     private var streamFormat: AVAudioFormat?
     private var streamSingFormat: SingAudioFormat?
-    private var lastVocalPercent = 0
+    private var nextOutputSamplePosition: Int64?
+    private var expectedInputSamplePosition: Int64?
 
     init(modelURL: URL? = nil) {
         self.modelURL = modelURL
@@ -62,11 +63,11 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         return Int64(max(180, modelFrames * 1_000 / 44_100))
     }
 
-    func process(_ input: SingAudioBuffer, vocalPercent: Int) throws -> SingAudioBuffer {
+    func process(_ input: SingAudioBuffer) throws -> SingAudioBuffer {
         guard model != nil else {
             throw SingAudioError.unavailable("The Core ML Sing model is not prepared.")
         }
-        guard input.format.channelCount == 2, (0...100).contains(vocalPercent) else {
+        guard input.format.channelCount == 2 else {
             throw SingAudioError.unavailable("The Core ML separator received an unsupported audio buffer.")
         }
         guard let channels = input.samples.floatChannelData else {
@@ -80,20 +81,20 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         var right = Array(repeating: Float.zero, count: modelFrames)
         left.replaceSubrange(0..<frames, with: UnsafeBufferPointer(start: channels[0], count: frames))
         right.replaceSubrange(0..<frames, with: UnsafeBufferPointer(start: channels[1], count: frames))
-        let stems = try infer(left: left, right: right, vocalPercent: vocalPercent)
+        let stems = try infer(left: left, right: right)
         return try makeBuffer(
             left: Array(stems.left.prefix(frames)),
             right: Array(stems.right.prefix(frames)),
             format: input.samples.format,
-            singFormat: input.format)
+            singFormat: input.format,
+            samplePosition: input.samplePosition)
     }
 
-    func processStreaming(_ input: SingAudioBuffer, vocalPercent: Int) throws -> [SingAudioBuffer] {
+    func processStreaming(_ input: SingAudioBuffer, samplePosition: Int64) throws -> [SingAudioBuffer] {
         guard model != nil else {
             throw SingAudioError.unavailable("The Core ML Sing model is not prepared.")
         }
-        guard input.format.channelCount == 2, (0...100).contains(vocalPercent),
-            let channels = input.samples.floatChannelData
+        guard input.format.channelCount == 2, let channels = input.samples.floatChannelData
         else {
             throw SingAudioError.unavailable("The Core ML separator received an unsupported audio buffer.")
         }
@@ -103,9 +104,13 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         {
             throw SingAudioError.unavailable("The Core ML separator received a changing audio format.")
         }
+        if let expectedInputSamplePosition, expectedInputSamplePosition != samplePosition {
+            resetStream()
+        }
         streamFormat = input.samples.format
         streamSingFormat = input.format
-        lastVocalPercent = vocalPercent
+        if nextOutputSamplePosition == nil { nextOutputSamplePosition = samplePosition }
+        expectedInputSamplePosition = samplePosition + Int64(input.frameCount)
         windowLeft.append(contentsOf: UnsafeBufferPointer(start: channels[0], count: input.frameCount))
         windowRight.append(contentsOf: UnsafeBufferPointer(start: channels[1], count: input.frameCount))
         let step = modelFrames / 2
@@ -113,13 +118,17 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         while windowLeft.count >= modelFrames {
             let stems = try infer(
                 left: Array(windowLeft.prefix(modelFrames)),
-                right: Array(windowRight.prefix(modelFrames)),
-                vocalPercent: vocalPercent)
+                right: Array(windowRight.prefix(modelFrames)))
             let left = blendedPrefix(stems.left, overlap: overlapLeft, count: step)
             let right = blendedPrefix(stems.right, overlap: overlapRight, count: step)
             output.append(
                 try makeBuffer(
-                    left: left, right: right, format: input.samples.format, singFormat: input.format))
+                    left: left,
+                    right: right,
+                    format: input.samples.format,
+                    singFormat: input.format,
+                    samplePosition: nextOutputSamplePosition))
+            nextOutputSamplePosition = (nextOutputSamplePosition ?? samplePosition) + Int64(step)
             overlapLeft = Array(stems.left.dropFirst(step))
             overlapRight = Array(stems.right.dropFirst(step))
             windowLeft = Array(windowLeft.dropFirst(step))
@@ -139,7 +148,7 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         let paddedLeft = windowLeft + Array(repeating: 0, count: max(0, modelFrames - residualCount))
         let paddedRight = windowRight + Array(repeating: 0, count: max(0, modelFrames - residualCount))
         let stems = try infer(
-            left: paddedLeft, right: paddedRight, vocalPercent: lastVocalPercent)
+            left: paddedLeft, right: paddedRight)
         let count = min(modelFrames / 2, residualCount)
         let firstLeft = (0..<count).map { index in
             overlapLeft.isEmpty ? stems.left[index] : (overlapLeft[index] + stems.left[index]) * 0.5
@@ -151,12 +160,12 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         let remainingRight = Array(stems.right[count..<residualCount])
         let output = try makeBuffer(
             left: firstLeft + remainingLeft, right: firstRight + remainingRight,
-            format: format, singFormat: singFormat)
+            format: format, singFormat: singFormat, samplePosition: nextOutputSamplePosition)
         resetStream()
         return [output]
     }
 
-    private func infer(left: [Float], right: [Float], vocalPercent: Int) throws -> (left: [Float], right: [Float]) {
+    private func infer(left: [Float], right: [Float]) throws -> (left: [Float], right: [Float]) {
         let audio = try MLMultiArray(shape: [1, 2, NSNumber(value: modelFrames)], dataType: .float32)
         for frame in 0..<modelFrames {
             audio[linearIndex(audio, [0, 0, frame])] = NSNumber(value: left[frame])
@@ -174,12 +183,8 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         var outputLeft = Array(repeating: Float.zero, count: modelFrames)
         var outputRight = Array(repeating: Float.zero, count: modelFrames)
         for frame in 0..<modelFrames {
-            outputLeft[frame] = SingStemMixer.render(
-                mix: left[frame], vocal: vocals[linearIndex(vocals, [0, 0, frame])].floatValue,
-                vocalPercent: vocalPercent)
-            outputRight[frame] = SingStemMixer.render(
-                mix: right[frame], vocal: vocals[linearIndex(vocals, [0, 1, frame])].floatValue,
-                vocalPercent: vocalPercent)
+            outputLeft[frame] = vocals[linearIndex(vocals, [0, 0, frame])].floatValue
+            outputRight[frame] = vocals[linearIndex(vocals, [0, 1, frame])].floatValue
         }
         return (outputLeft, outputRight)
     }
@@ -193,7 +198,8 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         left: [Float],
         right: [Float],
         format: AVAudioFormat,
-        singFormat: SingAudioFormat
+        singFormat: SingAudioFormat,
+        samplePosition: Int64?
     ) throws -> SingAudioBuffer {
         guard left.count == right.count,
             let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(left.count)),
@@ -202,7 +208,8 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         buffer.frameLength = AVAudioFrameCount(left.count)
         left.withUnsafeBufferPointer { channels[0].update(from: $0.baseAddress!, count: left.count) }
         right.withUnsafeBufferPointer { channels[1].update(from: $0.baseAddress!, count: right.count) }
-        return SingAudioBuffer(format: singFormat, frameCount: left.count, samples: buffer)
+        return SingAudioBuffer(
+            format: singFormat, frameCount: left.count, samples: buffer, samplePosition: samplePosition)
     }
 
     func discardStreamingState() {
@@ -216,7 +223,8 @@ final class CoreMLSingSeparator: SingStreamingSeparator, @unchecked Sendable {
         overlapRight.removeAll(keepingCapacity: true)
         streamFormat = nil
         streamSingFormat = nil
-        lastVocalPercent = 0
+        nextOutputSamplePosition = nil
+        expectedInputSamplePosition = nil
     }
 
     private func linearIndex(_ array: MLMultiArray, _ coordinates: [Int]) -> Int {

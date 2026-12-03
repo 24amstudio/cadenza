@@ -144,6 +144,19 @@ struct DeviceResourceStatus: Codable, Equatable, Sendable {
     var storageBytes: Int64?
 }
 
+enum SingRuntimeState: String, Codable, Equatable, Sendable {
+    case off
+    case warming
+    case active
+    case pausedThermal = "paused_thermal"
+    case bypassedOverload = "bypassed_overload"
+}
+
+struct SingRuntimeStatus: Codable, Equatable, Sendable {
+    var singState: SingRuntimeState
+    var singPauseReason: String? = nil
+}
+
 struct SessionStatus: Codable, Equatable, Sendable {
     var reportedAtMs: Int64
     var device: String
@@ -154,6 +167,7 @@ struct SessionStatus: Codable, Equatable, Sendable {
     var preference: TransportPreference?
     var constraints: TransportConstraints?
     var thermal: String? = nil
+    var singRuntimeStatus: SingRuntimeStatus? = nil
 }
 
 enum TransportNegotiator {

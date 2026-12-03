@@ -94,6 +94,10 @@ final class HostModel {
                 metadata: ["budget": String(describing: next)])
         }
         energy.onThermalChange = { [weak self] _ in self?.service?.broadcastHostStatus() }
+        energy.onSingPauseReasonChange = { [weak self] reason in
+            guard let sing = self?.service?.sing else { return }
+            Task { await sing.setPowerGuard(reason: reason?.rawValue) }
+        }
         energy.start()
         AudioOutputs.startObserving { [weak self] in self?.service?.queue.publish() }
         service?.stop()
@@ -113,7 +117,8 @@ final class HostModel {
                     metadata: ["record": String(previous.prefix(4_000))])
             }
             service.sing.modelInstalled = { [weak self] in self?.singModel.isInstalled ?? false }
-            service.sing.budgetAllowsInference = { [energy] in energy.budget.allowsSingInference }
+            service.sing.budgetAllowsInference = { [energy] in energy.singPauseReason == nil }
+            await service.sing.setPowerGuard(reason: energy.singPauseReason?.rawValue)
             service.setHostBudget(energy.budget)
             // A Remote on a newer build is the signal that this Host should look for its own update now.
             service.onNewerRemote = { [weak self] in self?.checkUpdates(automatic: true) }
@@ -298,10 +303,11 @@ final class HostModel {
         do {
             guard let service else { return }
             guard !service.queue.busy else {
-                throw CadenzaError.failure("busy", "Wait for Music's current request to finish before updating.")
+                throw CadenzaError.failure(
+                    "busy", "Wait for Music's current action to finish, then try installing the update again.")
             }
             try service.queue.flushCredits()
-            try updater?.install(configuration: configuration.updates, store: service.store)
+            try updater?.install(configuration: configuration.updates, store: service.store, queue: service.queue)
         } catch {
             // A read-only install location repeats on every automatic check, so its notice is shown only once.
             let location = (error as? CadenzaError)?.code == "update_location"
@@ -336,18 +342,18 @@ final class HostModel {
             if let version = stagedVersion {
                 guard !service.queue.busy else {
                     return HostUpdateReply(
-                        state: "failed", version: nil, message: "Wait for Music's current request to finish.")
+                        state: "failed", version: nil, message: "Wait for Music's current action to finish.")
                 }
                 do {
                     try service.queue.flushCredits()
-                    _ = try updater.validateInstall(store: service.store)
+                    _ = try updater.validateInstall(queue: service.queue)
                 } catch {
                     return HostUpdateReply(state: "failed", version: nil, message: error.localizedDescription)
                 }
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(500))
                     do {
-                        try updater.install(configuration: updates, store: service.store)
+                        try updater.install(configuration: updates, store: service.store, queue: service.queue)
                     } catch {
                         service.logger.log(
                             .error,
@@ -366,11 +372,11 @@ final class HostModel {
             }
             guard !service.queue.busy else {
                 return HostUpdateReply(
-                    state: "failed", version: nil, message: "Wait for Music's current request to finish.")
+                    state: "failed", version: nil, message: "Wait for Music's current action to finish.")
             }
             do {
                 try service.queue.flushCredits()
-                _ = try updater.validateInstall(store: service.store)
+                _ = try updater.validateInstall(queue: service.queue)
             } catch {
                 return HostUpdateReply(state: "failed", version: nil, message: error.localizedDescription)
             }
@@ -378,7 +384,7 @@ final class HostModel {
                 // Let the reply leave the socket before this process exits.
                 try? await Task.sleep(for: .milliseconds(500))
                 do {
-                    try updater.install(configuration: updates, store: service.store)
+                    try updater.install(configuration: updates, store: service.store, queue: service.queue)
                 } catch {
                     service.logger.log(.error, category: "update", action: "install.failed", error.localizedDescription)
                 }

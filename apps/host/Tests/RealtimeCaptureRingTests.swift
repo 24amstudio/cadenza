@@ -47,6 +47,20 @@ final class RealtimeCaptureRingTests: XCTestCase {
         XCTAssertTrue(ring.write(list, frameCount: 4))
         XCTAssertTrue(ring.write(list, frameCount: 4))
         XCTAssertFalse(ring.write(list, frameCount: 4), "A full ring must drop instead of growing.")
+        XCTAssertEqual(ring.dropCounts, .init(blocks: 1, frames: 4))
+    }
+
+    func testOversizedBlockIsCountedWithoutWritingBeyondTheRing() throws {
+        let ring = try XCTUnwrap(RealtimeCaptureRing(channelCount: 1, frameCapacity: 4, slotCount: 2))
+        let samples = UnsafeMutablePointer<Float>.allocate(capacity: 8)
+        defer { samples.deallocate() }
+        samples.initialize(repeating: 0.5, count: 8)
+        let list = AudioBufferList.allocate(maximumBuffers: 1)
+        list[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 8 * 4, mData: samples)
+
+        XCTAssertFalse(ring.write(list, frameCount: 8))
+        XCTAssertNil(ring.read())
+        XCTAssertEqual(ring.dropCounts, .init(blocks: 1, frames: 8))
     }
 
     func testEachBlockKeepsTheDeviceTimeItWasCapturedAt() throws {
@@ -78,6 +92,11 @@ final class RealtimeCaptureRingTests: XCTestCase {
             "Run `swift test -c release --filter RealtimeCaptureRingTests` to measure allocations.")
 
         let ring = try XCTUnwrap(RealtimeCaptureRing(channelCount: 2, frameCapacity: 512, slotCount: 8))
+        let mixer = try XCTUnwrap(
+            SingRealtimeStemMixer(
+                format: SingAudioFormat(sampleRate: 48_000, channelCount: 2),
+                playbackDelayMs: 0,
+                mixState: SingMixState()))
         let left = UnsafeMutablePointer<Float>.allocate(capacity: 512)
         let right = UnsafeMutablePointer<Float>.allocate(capacity: 512)
         defer {
@@ -92,7 +111,7 @@ final class RealtimeCaptureRingTests: XCTestCase {
 
         // Warm the ring and the wake signal before the probe, so lazy framework setup is not counted.
         for _ in 0..<4 {
-            XCTAssertTrue(ring.write(list, frameCount: 512))
+            XCTAssertTrue(ring.write(list, frameCount: 512, realtimeDryCapture: mixer))
             while let read = ring.read() { ring.release(read) }
         }
 
@@ -106,7 +125,7 @@ final class RealtimeCaptureRingTests: XCTestCase {
         }
         if installed {
             for _ in 0..<64 {
-                _ = ring.write(list, frameCount: 512)
+                _ = ring.write(list, frameCount: 512, realtimeDryCapture: mixer)
                 while let read = ring.read() { ring.release(read) }
             }
         }

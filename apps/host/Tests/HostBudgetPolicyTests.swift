@@ -12,11 +12,34 @@ struct HostBudgetPolicyTests {
         #expect(HostBudgetPolicy.budget(for: HostPowerState(thermal: .critical, lowPowerMode: false)) == .survival)
     }
 
-    @Test func singInferenceIsPausedOnlyFromTheConstrainedTier() {
-        #expect(HostOperatingBudget.balanced.allowsSingInference)
-        #expect(!HostOperatingBudget.constrained.allowsSingInference)
-        #expect(!HostOperatingBudget.survival.allowsSingInference)
-        #expect(HostOperatingBudget.survival > .constrained)
+    @Test func singInferencePausesForThermalPressureLowPowerModeAndLowBattery() {
+        #expect(
+            HostBudgetPolicy.singPauseReason(
+                for: HostPowerState(thermal: .serious, lowPowerMode: false)
+            ) == .thermalPressure)
+        #expect(
+            HostBudgetPolicy.singPauseReason(
+                for: HostPowerState(thermal: .critical, lowPowerMode: false)
+            ) == .thermalPressure)
+        #expect(
+            HostBudgetPolicy.singPauseReason(
+                for: HostPowerState(thermal: .nominal, lowPowerMode: true)
+            ) == .lowPowerMode)
+        #expect(
+            HostBudgetPolicy.singPauseReason(
+                for: HostPowerState(thermal: .fair, lowPowerMode: false, batteryPercent: 14)
+            ) == .lowBattery)
+    }
+
+    @Test func singInferenceAllowsFairThermalAndBatteryAtTheThreshold() {
+        #expect(
+            HostBudgetPolicy.singPauseReason(
+                for: HostPowerState(thermal: .fair, lowPowerMode: false, batteryPercent: 15)
+            ) == nil)
+        #expect(
+            HostBudgetPolicy.singPauseReason(
+                for: HostPowerState(thermal: .nominal, lowPowerMode: false)
+            ) == nil)
     }
 
     @Test func theBudgetCrossesTheWireByItsName() throws {

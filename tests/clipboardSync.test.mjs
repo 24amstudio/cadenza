@@ -7,6 +7,7 @@ import statusSchema from '../shared/protocol/v1/status.schema.json' with { type:
 import common from '../shared/protocol/v1/common.schema.json' with { type: 'json' };
 import media from '../shared/protocol/v1/media.schema.json' with { type: 'json' };
 import session from '../shared/protocol/v1/session.schema.json' with { type: 'json' };
+import sing from '../shared/protocol/v1/sing.schema.json' with { type: 'json' };
 import state from '../shared/protocol/v1/state.schema.json' with { type: 'json' };
 import wifi from '../shared/protocol/v1/wifi.schema.json' with { type: 'json' };
 
@@ -19,6 +20,7 @@ for (const schema of [
   media,
   clipboardSchema,
   statusSchema,
+  sing,
   wifi,
 ]) {
   ajv.addSchema(schema);

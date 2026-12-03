@@ -3,6 +3,7 @@ package app.cadenza.remote.ui
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -147,7 +148,6 @@ fun LyricsScreen(
                         LyricNudgePill(model, state, document, rawPosition)
                         PlaybackTimeline(model, state, currentPosition)
                         LyricsTransport(model, state, current)
-                        SingControls(model, state, current)
                     }
                     LyricsPane(model, state, document, shownOccurrence, currentPosition, stale, Modifier.weight(0.52f).fillMaxHeight())
                 }
@@ -169,7 +169,6 @@ fun LyricsScreen(
                     LyricNudgePill(model, state, document, rawPosition)
                     PlaybackTimeline(model, state, currentPosition)
                     LyricsTransport(model, state, current, fillWidth = true)
-                    SingControls(model, state, current)
                 }
             }
         }
@@ -268,8 +267,30 @@ private fun LyricsPane(
 ) {
     val frame = LyricsFrame(occurrence, document, currentPosition)
     val liveOccurrence = state.snapshot?.current?.occurrenceId
-    SongSwap(frame, { it.occurrence.orEmpty() }, modifier) { entry ->
-        LyricsContent(model, state, entry.document, entry.occurrence, entry.positionMs, stale, frozen = entry.occurrence != liveOccurrence)
+    val current = state.snapshot?.current?.takeIf { it.occurrenceId == occurrence }
+    val showSing = current != null && "sing.mode" in state.capabilities && state.snapshot.sing != null
+    val singRailWidth = if (LocalDensity.current.fontScale >= 1.5f) 104.dp else 72.dp
+    Box(modifier) {
+        SongSwap(frame, { it.occurrence.orEmpty() }, Modifier.fillMaxSize()) { entry ->
+            LyricsContent(
+                model,
+                state,
+                entry.document,
+                entry.occurrence,
+                entry.positionMs,
+                stale,
+                modifier = Modifier.fillMaxSize().padding(end = if (showSing) singRailWidth else 0.dp),
+                frozen = entry.occurrence != liveOccurrence,
+            )
+        }
+        current?.takeIf { showSing }?.let {
+            SingControls(
+                model,
+                state,
+                it,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp),
+            )
+        }
     }
 }
 

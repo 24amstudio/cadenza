@@ -81,10 +81,11 @@ final class HostUpdater {
     }
 
     /// Confirms that the staged update can be installed, without starting the replacement.
-    func validateInstall(store: HostStore) throws -> (archive: URL, executable: URL) {
+    func validateInstall(queue: QueueCoordinator) throws -> (archive: URL, executable: URL) {
         guard HostBuild.updatesEnabled else {
             throw CadenzaError.failure("update", "Updates are disabled in this build.")
         }
+        try validateQueueIdle(queue: queue)
         guard let (archive, _) = staged, Bundle.main.bundleURL.pathExtension == "app",
             let executable = Bundle.main.executableURL
         else {
@@ -100,15 +101,19 @@ final class HostUpdater {
                 "Move Cadenza Host to the Applications folder and open it again. Automatic updates need write access to replace it."
             )
         }
-        guard try store.database.query("SELECT command_id FROM command_intents WHERE phase!='complete' LIMIT 1").isEmpty
-        else {
-            throw CadenzaError.failure("update", "Resolve unconfirmed Music actions before restarting Host.")
-        }
         return (archive, executable)
     }
 
-    func install(configuration: UpdateConfiguration, store: HostStore) throws {
-        let (archive, executable) = try validateInstall(store: store)
+    func validateQueueIdle(queue: QueueCoordinator) throws {
+        guard !queue.busy else {
+            throw CadenzaError.failure(
+                "busy", "Wait for Music's current action to finish, then try installing the update again.")
+        }
+    }
+
+    func install(configuration: UpdateConfiguration, store: HostStore, queue: QueueCoordinator) throws {
+        let (archive, executable) = try validateInstall(queue: queue)
+        try queue.flushCredits()
         let target = staged?.1.build ?? 0
         let record = SelfUpdateLoopGuard.load()
         guard SelfUpdateLoopGuard.allowsAttempt(for: target, record: record) else {

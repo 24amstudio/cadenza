@@ -1,6 +1,6 @@
 # Cadenza validation
 
-Cadenza's current working tree declares visible version 0.5.0 and internal build 16, following the user's explicit request to bump the release. Version 0.4.6 was built as build 15, and its record is kept as history below. macOS runtime behavior and target-device evidence remain unverified locally.
+Cadenza's current working tree declares visible version 0.5.1 and internal build 17, following the user's explicit request to bump the release. Phase 0 updates release metadata and adds optional Sing telemetry contracts; no runtime telemetry is implemented yet. Version 0.4.6 was built as build 15, and its record is kept as history below. macOS runtime behavior and target-device evidence remain unverified locally.
 
 ## Host status, host wording, and the Host menu (0.5.0)
 

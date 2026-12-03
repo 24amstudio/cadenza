@@ -3,21 +3,49 @@ import AppKit
 import CoreAudio
 import Foundation
 
+struct SingCaptureDropDelta: Equatable, Sendable {
+    let ringBlocks: Int64
+    let ringFrames: Int64
+    let bufferPoolBlocks: Int64
+    let bufferPoolFrames: Int64
+
+    var isEmpty: Bool {
+        ringBlocks == 0 && ringFrames == 0 && bufferPoolBlocks == 0 && bufferPoolFrames == 0
+    }
+}
+
 /// Owns the macOS process-tap and private aggregate-device lifetime.
 /// The real-time IO callback is intentionally added only with a validated separator/output graph.
 final class CoreAudioSingRoute: SingCaptureRoute, @unchecked Sendable {
     private let muteWhenTapped: Bool
+    private let lifecycleLock = NSRecursiveLock()
+    private let outputChangeQueue = DispatchQueue(label: "app.cadence.host.sing.output-change")
+    private let outputListenerQueue = DispatchQueue(label: "app.cadence.host.sing.output-listener")
     private var tapID: AudioObjectID = kAudioObjectUnknown
     private var aggregateDeviceID: AudioObjectID = kAudioObjectUnknown
     private var ioProcID: AudioDeviceIOProcID?
     private var receive: (@Sendable (SingAudioBuffer) -> Void)?
     private var bufferPool: SingAudioBufferPool?
     private var ring: RealtimeCaptureRing?
+    private var outputDeviceListener: AudioObjectPropertyListenerBlock?
+    private var activeOutputDeviceUID: String?
+    private var failureHandler: (@Sendable (String) -> Void)?
+    private var dropHandler: (@Sendable (SingCaptureDropDelta) -> Void)?
     private let ioQueue = DispatchQueue(label: "app.cadence.host.sing.audio", qos: .userInteractive)
     private let consumerQueue = DispatchQueue(label: "app.cadence.host.sing.capture", qos: .userInteractive)
 
     init(muteWhenTapped: Bool = true) {
         self.muteWhenTapped = muteWhenTapped
+    }
+
+    var onFailure: (@Sendable (String) -> Void)? {
+        get { lifecycleLock.withLock { failureHandler } }
+        set { lifecycleLock.withLock { failureHandler = newValue } }
+    }
+
+    var onDrops: (@Sendable (SingCaptureDropDelta) -> Void)? {
+        get { lifecycleLock.withLock { dropHandler } }
+        set { lifecycleLock.withLock { dropHandler = newValue } }
     }
 
     var format: SingAudioFormat? {
@@ -30,7 +58,23 @@ final class CoreAudioSingRoute: SingCaptureRoute, @unchecked Sendable {
     }
 
     func start(_ receive: @escaping @Sendable (SingAudioBuffer) -> Void) async throws {
-        stop()
+        try await start(receive, realtimeDryCapture: nil)
+    }
+
+    func start(
+        _ receive: @escaping @Sendable (SingAudioBuffer) -> Void,
+        realtimeDryCapture: SingRealtimeDryCapture?
+    ) async throws {
+        try lifecycleLock.withLock {
+            try startLocked(receive, realtimeDryCapture: realtimeDryCapture)
+        }
+    }
+
+    private func startLocked(
+        _ receive: @escaping @Sendable (SingAudioBuffer) -> Void,
+        realtimeDryCapture: SingRealtimeDryCapture?
+    ) throws {
+        stopLocked()
         guard let processID = musicProcessObjectID() else {
             throw SingAudioError.unavailable("Music is not running or has no capturable audio process.")
         }
@@ -64,6 +108,7 @@ final class CoreAudioSingRoute: SingCaptureRoute, @unchecked Sendable {
         tapID = createdTap
         do {
             let outputUID = try defaultOutputDeviceUID()
+            let outputDeviceUID = outputUID as String
             let description: [String: Any] = [
                 kAudioAggregateDeviceNameKey: "Cadenza Sing Output",
                 kAudioAggregateDeviceUIDKey: "app.cadence.host.sing." + UUID().uuidString,
@@ -88,16 +133,20 @@ final class CoreAudioSingRoute: SingCaptureRoute, @unchecked Sendable {
             try waitUntilAlive(aggregateDeviceID)
             requestBufferFrames(aggregateDeviceID, frames: 512)
             self.receive = receive
+            let onDrops = dropHandler
             // The consumer and the IOProc each keep their own strong references, so `stop` can clear this route's
             // state on another thread without racing either of them.
             consumerQueue.async {
-                Self.drain(ring: ring, format: singFormat, pool: pool, receive: receive)
+                Self.drain(ring: ring, format: singFormat, pool: pool, receive: receive, onDrops: onDrops)
             }
             var createdIOProc: AudioDeviceIOProcID?
             let ioStatus = AudioDeviceCreateIOProcIDWithBlock(
                 &createdIOProc, aggregateDeviceID, ioQueue
             ) { _, inputData, inputTime, _, _ in
-                _ = ring.write(inputData, hostTime: inputTime.pointee.mHostTime)
+                _ = ring.write(
+                    inputData,
+                    hostTime: inputTime.pointee.mHostTime,
+                    realtimeDryCapture: realtimeDryCapture)
             }
             guard ioStatus == noErr, let createdIOProc else {
                 throw audioError("create audio IO callback", status: ioStatus)
@@ -107,20 +156,35 @@ final class CoreAudioSingRoute: SingCaptureRoute, @unchecked Sendable {
             guard startStatus == noErr else {
                 throw audioError("start aggregate audio device", status: startStatus)
             }
+            try observeDefaultOutputDevice(uid: outputDeviceUID)
         } catch {
-            stop()
+            stopLocked()
             throw error
         }
     }
 
     func stop() {
+        lifecycleLock.withLock { stopLocked() }
+    }
+
+    private func stopLocked() {
         receive = nil
-        ring?.stop()
+        activeOutputDeviceUID = nil
+        if let outputDeviceListener {
+            var address = AudioObjectPropertyAddress(
+                mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain)
+            _ = AudioObjectRemovePropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject), &address, outputListenerQueue, outputDeviceListener)
+            self.outputDeviceListener = nil
+        }
         if let ioProcID {
             if aggregateDeviceID != kAudioObjectUnknown { AudioDeviceStop(aggregateDeviceID, ioProcID) }
             if aggregateDeviceID != kAudioObjectUnknown { AudioDeviceDestroyIOProcID(aggregateDeviceID, ioProcID) }
             self.ioProcID = nil
         }
+        ring?.stop()
         if aggregateDeviceID != kAudioObjectUnknown {
             AudioHardwareDestroyAggregateDevice(aggregateDeviceID)
             aggregateDeviceID = kAudioObjectUnknown
@@ -131,6 +195,53 @@ final class CoreAudioSingRoute: SingCaptureRoute, @unchecked Sendable {
         }
         ring = nil
         bufferPool = nil
+    }
+
+    private func observeDefaultOutputDevice(uid: String) throws {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            guard let self else { return }
+            self.outputChangeQueue.async { [weak self] in
+                self?.handleDefaultOutputDeviceChange()
+            }
+        }
+        let status = AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject), &address, outputListenerQueue, listener)
+        guard status == noErr else {
+            throw audioError("observe default output device changes", status: status)
+        }
+        outputDeviceListener = listener
+        activeOutputDeviceUID = uid
+        guard (try defaultOutputDeviceUID() as String) == uid else {
+            throw SingAudioError.unavailable("The default audio output changed while Sing capture was starting.")
+        }
+    }
+
+    private func handleDefaultOutputDeviceChange() {
+        let failure = lifecycleLock.withLock { () -> (handler: (@Sendable (String) -> Void)?, message: String)? in
+            guard let activeOutputDeviceUID else { return nil }
+            let currentUID: String
+            do {
+                currentUID = try defaultOutputDeviceUID() as String
+            } catch {
+                stopLocked()
+                return (
+                    failureHandler,
+                    "The default audio output could not be identified after a device change. Sing capture stopped."
+                )
+            }
+            guard currentUID != activeOutputDeviceUID else { return nil }
+            stopLocked()
+            return (
+                failureHandler,
+                "The default audio output changed while Sing was active. Capture stopped; restart Sing to use the new device."
+            )
+        }
+        guard let failure else { return }
+        failure.handler?(failure.message)
     }
 
     /// Asks the aggregate device for 512-frame blocks, which is 10.67 ms at 48 kHz. A device that refuses keeps its
@@ -185,23 +296,39 @@ final class CoreAudioSingRoute: SingCaptureRoute, @unchecked Sendable {
         return uid
     }
 
-    /// The realtime IOProc used to live here; it now writes straight into the ring, so nothing on this route is read
-    /// from the audio thread.
-    ///
     /// Drains captured blocks on the user-interactive consumer queue, where pooled buffers and receivers may allocate.
     /// It owns its ring, pool, format and receiver, so it keeps running until `ring.stop()` is called.
     private static func drain(
         ring: RealtimeCaptureRing,
         format: SingAudioFormat,
         pool: SingAudioBufferPool,
-        receive: @escaping @Sendable (SingAudioBuffer) -> Void
+        receive: @escaping @Sendable (SingAudioBuffer) -> Void,
+        onDrops: (@Sendable (SingCaptureDropDelta) -> Void)?
     ) {
+        var reportedRingDrops = ring.dropCounts
+        var reportedPoolBlocks: Int64 = 0
+        var reportedPoolFrames: Int64 = 0
+        var poolDroppedBlocks: Int64 = 0
+        var poolDroppedFrames: Int64 = 0
         while !ring.isStopped {
             _ = ring.waitForFrames(timeout: .now() + .milliseconds(100))
             while let read = ring.read() {
-                deliver(read, from: ring, format: format, pool: pool, receive: receive)
+                if !deliver(read, from: ring, format: format, pool: pool, receive: receive) {
+                    poolDroppedBlocks += 1
+                    poolDroppedFrames += Int64(read.frameCount)
+                }
                 ring.release(read)
             }
+            let ringDrops = ring.dropCounts
+            let delta = SingCaptureDropDelta(
+                ringBlocks: ringDrops.blocks - reportedRingDrops.blocks,
+                ringFrames: ringDrops.frames - reportedRingDrops.frames,
+                bufferPoolBlocks: poolDroppedBlocks - reportedPoolBlocks,
+                bufferPoolFrames: poolDroppedFrames - reportedPoolFrames)
+            if !delta.isEmpty { onDrops?(delta) }
+            reportedRingDrops = ringDrops
+            reportedPoolBlocks = poolDroppedBlocks
+            reportedPoolFrames = poolDroppedFrames
         }
     }
 
@@ -211,10 +338,12 @@ final class CoreAudioSingRoute: SingCaptureRoute, @unchecked Sendable {
         format: SingAudioFormat,
         pool: SingAudioBufferPool,
         receive: (SingAudioBuffer) -> Void
-    ) {
-        guard let acquired = pool.acquire(frameCount: read.frameCount),
-            let channels = acquired.buffer.floatChannelData
-        else { return }
+    ) -> Bool {
+        guard let acquired = pool.acquire(frameCount: read.frameCount) else { return false }
+        guard let channels = acquired.buffer.floatChannelData else {
+            acquired.lease.release()
+            return false
+        }
         for channel in 0..<read.channelCount {
             memcpy(
                 channels[channel], ring.samples(for: read, channel: channel),
@@ -223,7 +352,8 @@ final class CoreAudioSingRoute: SingCaptureRoute, @unchecked Sendable {
         receive(
             SingAudioBuffer(
                 format: format, frameCount: read.frameCount, samples: acquired.buffer, lease: acquired.lease,
-                hostTime: read.hostTime))
+                hostTime: read.hostTime, samplePosition: read.samplePosition))
+        return true
     }
 
     private func musicProcessObjectID() -> AudioObjectID? {

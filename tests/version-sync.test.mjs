@@ -14,7 +14,7 @@ function versionProperty(name) {
     ?.trim();
 }
 
-test('the Host bundle, the web Remote, and the changelog head agree with shared/version.properties', () => {
+test('product manifests, the Host bundle, and the changelog agree with shared/version.properties', () => {
   const name = versionProperty('VERSION_NAME');
   const build = versionProperty('VERSION_CODE');
   const plist = read('apps/host/Resources/Info.plist');
@@ -28,12 +28,17 @@ test('the Host bundle, the web Remote, and the changelog head agree with shared/
     plist.match(/CFBundleVersion<\/key><string>([^<]+)</)?.[1],
     build,
   );
+  assert.equal(JSON.parse(read('package.json')).version, name);
   assert.equal(JSON.parse(read('apps/web/package.json')).version, name);
+  assert.equal(
+    JSON.parse(read('apps/web/public/manifest.webmanifest')).version,
+    name,
+  );
   assert.equal(latest.version, name);
   assert.equal(String(latest.build), build);
 });
 
-test('the checked-in release is 0.5.0, the release this change set ships', () => {
-  assert.equal(versionProperty('VERSION_NAME'), '0.5.0');
-  assert.ok(Number(versionProperty('VERSION_CODE')) > 15);
+test('the checked-in release is 0.5.1, the release this change set ships', () => {
+  assert.equal(versionProperty('VERSION_NAME'), '0.5.1');
+  assert.ok(Number(versionProperty('VERSION_CODE')) > 16);
 });

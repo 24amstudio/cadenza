@@ -9,6 +9,7 @@ import clipboard from '../shared/protocol/v1/clipboard.schema.json' with { type:
 import status from '../shared/protocol/v1/status.schema.json' with { type: 'json' };
 import wifi from '../shared/protocol/v1/wifi.schema.json' with { type: 'json' };
 import session from '../shared/protocol/v1/session.schema.json' with { type: 'json' };
+import sing from '../shared/protocol/v1/sing.schema.json' with { type: 'json' };
 import command from '../shared/protocol/v1/command.schema.json' with { type: 'json' };
 
 const ajv = new Ajv2020({ strict: true, allErrors: true });
@@ -26,6 +27,8 @@ ajv.addSchema(clipboard);
 ajv.addSchema(status);
 
 ajv.addSchema(wifi);
+
+ajv.addSchema(sing);
 
 const validateSession = ajv.compile(session);
 const validateCommand = ajv.compile(command);
@@ -66,6 +69,17 @@ test('capability-negotiated heartbeats and Remote preferences require their comp
       heartbeat: 'true',
     }),
     false,
+  );
+  assert.equal(
+    validateSession({
+      version: 1,
+      type: 'remote.configure',
+      request_id: uuid,
+      name: 'Tablet',
+      heartbeat: true,
+      capabilities: ['sing.telemetry'],
+    }),
+    true,
   );
 });
 
@@ -186,6 +200,57 @@ test('state preserves unknown quality and durations without presenting invented 
   const { shuffle: _shuffle, ...withoutShuffle } = snapshot;
   assert.equal(
     validateSession({ version: 1, type: 'state', snapshot: withoutShuffle }),
+    false,
+  );
+});
+
+test('Host status exposes Sing runtime state and pause reason', () => {
+  assert.equal(
+    validateSession({
+      version: 1,
+      type: 'session.status',
+      status: {
+        reported_at_ms: 0,
+        device: 'host',
+        paths: [],
+        sing_runtime_status: {
+          sing_state: 'paused_thermal',
+          sing_pause_reason: 'thermal',
+        },
+      },
+    }),
+    true,
+  );
+  assert.equal(
+    validateSession({
+      version: 1,
+      type: 'session.status',
+      status: {
+        reported_at_ms: 0,
+        device: 'remote',
+        paths: [],
+        sing_runtime_status: { sing_state: 'active' },
+      },
+    }),
+    false,
+  );
+});
+
+test('Sing telemetry is optional and can omit unavailable measurements', () => {
+  assert.equal(
+    validateSession({
+      version: 1,
+      type: 'sing.telemetry',
+      sing_telemetry: { enabled: false, state: 'off' },
+    }),
+    true,
+  );
+  assert.equal(
+    validateSession({
+      version: 1,
+      type: 'sing.telemetry',
+      sing_telemetry: { enabled: true, state: 'cooling_down' },
+    }),
     false,
   );
 });

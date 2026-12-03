@@ -64,6 +64,10 @@ Portable checks include strict development-script analysis, lint with warnings t
 
 The strict interpretation that every operation must successfully finish within one second remains a platform feasibility limit. Native queue control, lyric cache access, AutoMix state, live quality indicators, and updates all need proof on the target devices before their support can be claimed.
 
+## Version 0.5.1 status
+
+Phase 0 updates the product/build metadata and defines optional Sing runtime status and telemetry contracts. Runtime telemetry is not implemented yet; [docs/agents/VALIDATION.md](docs/agents/VALIDATION.md) records what remains unverified.
+
 ## Version 0.5.0 status
 
 Built and checked locally. Clipboard sync has not run between a real Mac and phone, and [docs/agents/VALIDATION.md](docs/agents/VALIDATION.md) records what each check covers and what the rest of the 0.5.0 PRD still needs.

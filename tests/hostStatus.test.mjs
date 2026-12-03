@@ -33,3 +33,34 @@ test('a host status carries its battery and thermal pressure', () => {
 test('a host status refuses an unknown thermal level', () => {
   assert.equal(validateStatus({ ...host, thermal: 'boiling' }), false);
 });
+
+test('a host status accepts truthful Sing runtime states without telemetry measurements', () => {
+  for (const singState of ['off', 'warming', 'active', 'paused_thermal']) {
+    const singRuntimeStatus =
+      singState === 'paused_thermal'
+        ? { sing_state: singState, sing_pause_reason: 'thermal_pressure' }
+        : { sing_state: singState };
+
+    assert.equal(
+      validateStatus({ ...host, sing_runtime_status: singRuntimeStatus }),
+      true,
+      JSON.stringify(validateStatus.errors),
+    );
+  }
+
+  assert.equal(
+    validateStatus({
+      ...host,
+      sing_runtime_status: { sing_state: 'active', inference_p95_ms: 12 },
+    }),
+    false,
+  );
+  assert.equal(
+    validateStatus({
+      ...host,
+      device: 'remote',
+      sing_runtime_status: { sing_state: 'active' },
+    }),
+    false,
+  );
+});

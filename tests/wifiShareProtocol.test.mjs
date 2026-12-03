@@ -5,6 +5,7 @@ import common from '../shared/protocol/v1/common.schema.json' with { type: 'json
 import clipboard from '../shared/protocol/v1/clipboard.schema.json' with { type: 'json' };
 import media from '../shared/protocol/v1/media.schema.json' with { type: 'json' };
 import session from '../shared/protocol/v1/session.schema.json' with { type: 'json' };
+import sing from '../shared/protocol/v1/sing.schema.json' with { type: 'json' };
 import state from '../shared/protocol/v1/state.schema.json' with { type: 'json' };
 import browse from '../shared/protocol/v1/browse.schema.json' with { type: 'json' };
 import status from '../shared/protocol/v1/status.schema.json' with { type: 'json' };
@@ -12,7 +13,16 @@ import wifi from '../shared/protocol/v1/wifi.schema.json' with { type: 'json' };
 
 const ajv = new Ajv2020({ strict: true, allErrors: true });
 
-for (const schema of [common, state, browse, media, clipboard, status, wifi]) {
+for (const schema of [
+  common,
+  state,
+  browse,
+  media,
+  clipboard,
+  status,
+  wifi,
+  sing,
+]) {
   ajv.addSchema(schema);
 }
 

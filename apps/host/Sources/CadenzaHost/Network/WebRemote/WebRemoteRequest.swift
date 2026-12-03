@@ -26,6 +26,7 @@ struct WebRemoteRequest: Equatable {
     }
 
     enum Route: Equatable {
+        case embeddedSocket(key: String)
         case socket(key: String)
         /// A stage receiver's socket on `/cast/live`, identified by its `role` query value.
         case stageSocket(key: String, role: String)
@@ -86,8 +87,14 @@ struct WebRemoteRequest: Equatable {
 
     private static func socketRoute(_ request: WebRemoteRequest, allowedHosts: Set<String>) -> Route {
         switch upgradeKey(request, allowedHosts: allowedHosts, acceptsHostedPage: true) {
-        case .success(let key): .socket(key: key)
-        case .failure(let failure): .reject(status: failure.status)
+        case .success(let key):
+            let host = request.headers["host"]?.lowercased() ?? ""
+            let origin = request.headers["origin"]?.lowercased()
+            if host.hasPrefix("127.0.0.1:"), origin == "http://\(host)" {
+                return .embeddedSocket(key: key)
+            }
+            return .socket(key: key)
+        case .failure(let failure): return .reject(status: failure.status)
         }
     }
 

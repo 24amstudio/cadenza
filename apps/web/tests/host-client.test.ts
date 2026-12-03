@@ -25,6 +25,42 @@ import {
 import { emptySharedLog } from './support/sharedLocalLog';
 
 describe('HostClient pairing and reconnection', () => {
+  test('authenticates an embedded Host workspace without reading or writing browser credentials', () => {
+    const credentials = new MemoryCredentials();
+    credentials.value = {
+      remoteId,
+      token,
+      name: 'Existing browser Remote',
+      lastCreditSequence: 7,
+    };
+    const before = { ...credentials.value };
+    const embeddedToken = 'E'.repeat(43) + '=';
+
+    const { client, sockets, changes } = harness(
+      credentials,
+      false,
+      undefined,
+      embeddedToken,
+    );
+
+    client.start(null);
+    const socket = socketAt(sockets, 0);
+    socket.open();
+
+    expect(socket.frames[0]).toEqual({
+      type: 'embedded.auth',
+      version: 1,
+      token: embeddedToken,
+      client_version: 'cadenza-web test',
+    });
+    expect(socket.framesOfType('hello')).toHaveLength(0);
+    socket.receive(welcome(null));
+
+    expect(credentials.value).toEqual(before);
+    expect(phases(changes).at(-1)).toBe('connected');
+    client.dispose();
+  });
+
   test('opens no socket while the browser has never been paired', () => {
     const { client, sockets, changes } = harness();
 

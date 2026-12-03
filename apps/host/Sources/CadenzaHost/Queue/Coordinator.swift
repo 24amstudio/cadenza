@@ -556,7 +556,7 @@ final class QueueCoordinator {
         if let occurrence = action.occurrenceId, occurrence != current?.occurrenceId {
             throw CadenzaError.failure("stale_occurrence", "The current song changed.")
         }
-        if action.kind == "queue.play_now" {
+        if action.kind == "queue.play_now", actor != EmbeddedWorkspaceAccess.actorId {
             guard action.occurrenceId == current?.occurrenceId else {
                 throw CadenzaError.failure("stale_occurrence", "The current song changed.")
             }

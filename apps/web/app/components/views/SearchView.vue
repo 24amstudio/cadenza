@@ -8,6 +8,7 @@ import { songKey } from '~/lib/library/identity';
 import type { SearchScope } from '~/lib/protocol/types';
 import { useSearchStore } from '~/stores/search';
 
+const props = defineProps<{ embedded?: boolean }>();
 const search = useSearchStore();
 const field = useTemplateRef<HTMLInputElement>('field');
 
@@ -96,7 +97,7 @@ function submit(): void {
     </form>
 
     <RecommendationShelves
-      v-if="search.state.query.trim() === ''"
+      v-if="!props.embedded && search.state.query.trim() === ''"
       class="shelves-section"
     />
 

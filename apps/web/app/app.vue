@@ -5,6 +5,7 @@ import MediaSessionBridge from '~/components/app/MediaSessionBridge.vue';
 import SharedLinkDialog from '~/components/app/SharedLinkDialog.vue';
 import SingPageView from '~/components/sing/SingPageView.vue';
 import TvStageView from '~/components/stage/TvStageView.vue';
+import { readEmbeddedHostSession } from '~/lib/host/embeddedSession';
 import { sharedSongId } from '~/lib/shareLink';
 import { useHostStore } from '~/stores/host';
 
@@ -15,12 +16,25 @@ const isStage =
 const isSingPage =
   typeof window !== 'undefined' && /^\/sing\/?$/.test(window.location.pathname);
 
+const embeddedSession = readEmbeddedHostSession();
+
+if (embeddedSession !== null && typeof document !== 'undefined') {
+  document.documentElement.classList.add('host-embedded');
+}
+
 // An Apple Music link shared into the installed Remote arrives as the share target's query. It is read once, then the
 // query is removed so a reload does not offer it again.
 const sharedSong = ref<string | null>(null);
 
 onMounted(() => {
   if (isSingPage) return;
+
+  if (embeddedSession !== null) {
+    if (window.location.search !== '')
+      window.history.replaceState(null, '', window.location.pathname);
+
+    return;
+  }
 
   const params = new URLSearchParams(window.location.search);
 
@@ -46,10 +60,10 @@ onMounted(() => {
   <TvStageView v-if="isStage" />
   <SingPageView v-else-if="isSingPage" />
   <template v-else>
-    <AppShell />
+    <AppShell :embedded-session="embeddedSession" />
     <MediaSessionBridge />
     <SharedLinkDialog
-      v-if="sharedSong !== null"
+      v-if="embeddedSession === null && sharedSong !== null"
       :song-id="sharedSong"
       @close="sharedSong = null"
     />

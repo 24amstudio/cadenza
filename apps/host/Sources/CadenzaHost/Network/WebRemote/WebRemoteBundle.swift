@@ -32,11 +32,20 @@ struct WebRemoteBundle {
 
     // A build made without `apps/web` output has no index.html, so there is nothing to serve.
     static func bundledRoot(in resources: URL?) -> URL? {
-        let root = resources?.appendingPathComponent("Resources/WebRemote", isDirectory: true)
-        guard let root, FileManager.default.fileExists(atPath: root.appendingPathComponent("index.html").path) else {
-            return nil
+        guard let resources else { return nil }
+        let roots = [
+            resources.appendingPathComponent("WebRemote", isDirectory: true),
+            resources.appendingPathComponent("Resources/WebRemote", isDirectory: true),
+        ]
+        for root in roots {
+            var isDirectory: ObjCBool = false
+            guard
+                FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue,
+                FileManager.default.fileExists(atPath: root.appendingPathComponent("index.html").path)
+            else { continue }
+            return root
         }
-        return root
+        return nil
     }
 
     init(root: URL) {

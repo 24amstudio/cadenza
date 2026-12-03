@@ -26,26 +26,17 @@ import { unavailableResult } from '~/lib/host/commandTracker';
 import { ControlQueue, type ControlKey } from '~/lib/host/controlQueue';
 import { libraryHostCommands } from '~/lib/host/hostCommands';
 import { prefetchNextCover } from '~/lib/host/nextCover';
-import { openBrowserSocket } from '~/lib/host/browserSocket';
 import {
+  HostClient,
   type HostChange,
   type HostPhase,
   type Readiness,
   type SocketLike,
 } from '~/lib/host/client';
-import { createCredentialStore } from '~/lib/host/credentials';
-import { LanFirstHostClient } from '~/lib/host/lanFirstClient';
+import { initialHostPhase, startHostClient } from '~/lib/host/startHostClient';
+import type { EmbeddedHostSession } from '~/lib/host/embeddedSession';
 import { scheduleTask } from '~/lib/host/scheduleTask';
-import {
-  defaultRemoteName,
-  remoteVersion,
-  socketUrlFor,
-} from '~/lib/host/endpoint';
-import { browserStorage } from '~/lib/host/browserStorage';
-import { randomUuid } from '~/lib/host/ids';
-import { currentTasteDigest } from '~/lib/tasteDigestSource';
 import { describeCommandResult } from '~/lib/host/messages';
-import { readInvitationSecret } from '~/lib/host/pairing';
 import type { Settle } from '~/lib/host/songRequests';
 import type { SongDetails } from '~/lib/protocol/encode';
 import { lyricsLevel, type LyricsLevel } from '~/lib/lyrics';
@@ -89,12 +80,8 @@ const defaultVolume = 50;
 export const useHostStore = defineStore('host', () => {
   const notices = useNoticesStore();
 
-  // A stored pairing starts in the connecting state, so the first render never shows the pairing view.
-  const phase = ref<HostPhase>(
-    createCredentialStore(browserStorage()).read() === null
-      ? 'unpaired'
-      : 'connecting',
-  );
+  const phase = ref<HostPhase>(initialHostPhase());
+  const embeddedMode = ref(false);
 
   const attempt = ref(0);
   const phaseMessage = ref<string | null>(null);
@@ -145,7 +132,7 @@ export const useHostStore = defineStore('host', () => {
   let bluetoothLink: SocketLike | null = null;
   // Bumped by forgetting the browser, so a reconnect that is still retrying cannot link a forgotten Host.
   let reconnectGeneration = 0;
-  let client: LanFirstHostClient | null = null;
+  let client: HostClient | null = null;
   let snapshotReceivedMs = 0;
   let ticker: ReturnType<typeof setInterval> | null = null;
 
@@ -365,40 +352,19 @@ export const useHostStore = defineStore('host', () => {
     ticker = null;
   }
 
-  function start(): void {
+  function start(embeddedSession: EmbeddedHostSession | null = null): void {
     if (client !== null) return;
-    const secret = readInvitationSecret(window.location.hash);
 
-    // The invitation is one use. Removing it from the address bar keeps it out of history and screenshots.
-    if (secret !== null) {
-      window.history.replaceState(
-        null,
-        '',
-        window.location.pathname + window.location.search,
-      );
-    }
-
-    client = new LanFirstHostClient({
-      url: socketUrlFor(window.location.href),
-      remoteVersion,
-      defaultName: defaultRemoteName(navigator.userAgent),
-      openSocket: openBrowserSocket,
-      progressiveArtwork: bluetoothSupported,
-      tasteDigest: currentTasteDigest,
-      credentials: createCredentialStore(browserStorage()),
-      monotonicNow: () => performance.now(),
-      schedule: scheduleTask,
-      newId: randomUuid,
+    const session = startHostClient({
+      embeddedSession,
+      bluetoothSupported,
+      onBluetoothUnavailable: startBluetoothLink,
       onChange: handleChange,
     });
-    remoteName.value = client.remoteName();
 
-    if (bluetoothSupported) {
-      // A recorded LAN socket is tried first. Bluetooth starts only when there is none or that socket does not welcome.
-      if (!client.connectOverLan(startBluetoothLink)) startBluetoothLink();
-    } else {
-      client.start(secret);
-    }
+    embeddedMode.value = session.embedded;
+    client = session.client;
+    remoteName.value = session.remoteName;
   }
 
   function startBluetoothLink(): void {
@@ -436,8 +402,38 @@ export const useHostStore = defineStore('host', () => {
   }
 
   function retry(): void {
+    if (embeddedMode.value) {
+      client?.retry();
+
+      return;
+    }
+
     if (bluetoothSupported) return;
     client?.retry();
+  }
+
+  function stopEmbedded(): void {
+    if (!embeddedMode.value) return;
+    embeddedMode.value = false;
+    client?.dispose();
+    client = null;
+    stopTicker();
+
+    for (const url of Object.values(motionVideos.value))
+      URL.revokeObjectURL(url);
+    motionVideos.value = {};
+    artworks.value = {};
+    lyrics.value = null;
+    snapshot.value = null;
+    hostName.value = null;
+    hostStatus.value = null;
+    hostVersion.value = null;
+    hostUpdate.value = null;
+    capabilities.value = [];
+    phase.value = 'unpaired';
+    attempt.value = 0;
+    phaseMessage.value = null;
+    remoteName.value = '';
   }
 
   // Must be called from a click handler: the browser allows its device chooser only in response to a user gesture.
@@ -968,6 +964,7 @@ export const useHostStore = defineStore('host', () => {
     dismissPairingFailure,
     answerPairingCode: (matches: boolean) => client?.answerPairingCode(matches),
     start,
+    stopEmbedded,
     retry,
     togglePlayback,
     skipNext,

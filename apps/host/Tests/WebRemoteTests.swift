@@ -195,6 +195,40 @@ final class WebRemoteBundleTests: XCTestCase {
         XCTAssertEqual(WebRemoteBundle.bundledRoot(in: resources)?.path, root.path)
     }
 
+    func testCadenzaWebResolvesFromFlatAndStandardBundleResources() throws {
+        for layout in ["flat", "standard"] {
+            let bundleRoot = FileManager.default.temporaryDirectory.appendingPathComponent(
+                "CadenzaHost_\(layout)_\(UUID().uuidString).bundle", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: bundleRoot) }
+
+            let metadata =
+                layout == "flat"
+                ? bundleRoot
+                : bundleRoot.appendingPathComponent("Contents", isDirectory: true)
+            let resources = metadata.appendingPathComponent("Resources", isDirectory: true)
+            let webRoot = resources.appendingPathComponent(
+                layout == "flat" ? "WebRemote" : "Resources/WebRemote", isDirectory: true)
+            try FileManager.default.createDirectory(at: webRoot, withIntermediateDirectories: true)
+            let bundleInfo: [String: String] = [
+                "CFBundleIdentifier": "app.cadenza.test.\(layout).\(UUID().uuidString)",
+                "CFBundlePackageType": "BNDL",
+            ]
+            let info = try PropertyListSerialization.data(fromPropertyList: bundleInfo, format: .xml, options: 0)
+            try info.write(to: metadata.appendingPathComponent("Info.plist"))
+            let page = "<!doctype html><title>\(layout)</title>"
+            try Data(page.utf8).write(to: webRoot.appendingPathComponent("index.html"))
+
+            let bundle = try XCTUnwrap(Bundle(url: bundleRoot))
+            let resourceURL = try XCTUnwrap(bundle.resourceURL)
+            XCTAssertEqual(resourceURL.path, resources.path)
+
+            let root = try XCTUnwrap(WebRemoteBundle.bundledRoot(in: bundle.resourceURL))
+            XCTAssertEqual(root.path, webRoot.path)
+            let pageFile = try XCTUnwrap(WebRemoteBundle(root: root).file(forRequestPath: "/"))
+            XCTAssertEqual(try String(contentsOf: pageFile.url, encoding: .utf8), page)
+        }
+    }
+
     private func temporaryBundle() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(identifier(), isDirectory: true)
         try FileManager.default.createDirectory(

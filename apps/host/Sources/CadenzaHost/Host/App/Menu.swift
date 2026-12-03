@@ -58,7 +58,7 @@ struct HostMenu: View {
             NSApplication.shared.activate()
         }
         Button("Listen...") {
-            model.selectedSection = .listen
+            model.selectedSection = .musicWorkspace
             openWindow(id: "host")
             NSApplication.shared.activate()
         }

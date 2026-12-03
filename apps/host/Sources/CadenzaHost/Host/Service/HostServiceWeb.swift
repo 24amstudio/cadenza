@@ -70,4 +70,54 @@ extension HostService {
         socket.onText = { [weak self] bytes in self?.network.receiveWeb(Data(bytes), from: peerId) }
         socket.onSocketClosed = { [weak self] in self?.network.disconnect(peerId) }
     }
+
+    func issueEmbeddedWorkspaceToken() throws -> String {
+        guard isServiceRunning, configuration.webEnabled, webRemote.ready, Self.bundledWebRoot != nil else {
+            throw CadenzaError.failure("unavailable", "The local Music workspace is not available.")
+        }
+        let issued = try embeddedWorkspace.issue()
+        if let previousPeerId = issued.previousPeerId { network.disconnect(previousPeerId) }
+        return issued.token
+    }
+
+    func revokeEmbeddedWorkspaceToken(_ token: String?) {
+        if let peerId = embeddedWorkspace.revoke(matching: token) { network.disconnect(peerId) }
+    }
+
+    func openEmbeddedWorkspaceSocket(_ socket: WebRemoteSession, token: String, clientVersion: String) -> Bool {
+        guard isServiceRunning, configuration.webEnabled, webRemote.ready,
+            let snapshot = try? snapshot()
+        else { return false }
+        guard
+            let peerId = network.acceptEmbeddedWeb(
+                send: { [weak socket] data in socket?.send(data) ?? false },
+                cancel: { [weak socket] in socket?.close() },
+                clientVersion: clientVersion,
+                authorize: { [embeddedWorkspace] peerId in embeddedWorkspace.authenticate(token, peerId: peerId) }
+            )
+        else { return false }
+        guard let peer = network.peers[peerId] else {
+            embeddedWorkspace.disconnected(peerId: peerId)
+            return false
+        }
+        peer.supportsHeartbeat = true
+        socket.onText = { [weak self] bytes in self?.network.receiveWeb(Data(bytes), from: peerId) }
+        socket.onSocketClosed = { [weak self] in self?.network.disconnect(peerId) }
+        var welcome = Welcome(
+            hostId: store.hostId, hostName: configuration.name, hostEpoch: store.epoch,
+            remoteId: EmbeddedWorkspaceAccess.actorId, hostTimeMs: monotonicMs(), updates: configuration.updates)
+        welcome.capabilities.removeAll {
+            ["analytics", "clipboard.sync", "host.update", "recommendations.cree", "remote.configure"].contains($0)
+        }
+        if !configuration.lyricsProviderEnabled { welcome.capabilities.removeAll { $0 == "lyrics.lrclib" } }
+        welcome.capabilities.append("artwork.progressive")
+        if !HostBuild.updatesEnabled { welcome.capabilities.removeAll { $0 == "updates.signed" } }
+        welcome.hostVersion = HostBuild.version
+        welcome.hostBuild = HostBuild.build
+        network.send(Frame(type: "welcome", welcome: welcome), to: peer)
+        network.send(Frame(type: "session.status", status: hostStatus(for: peer)), to: peer)
+        network.send(Frame(type: "state", snapshot: snapshot), to: peer)
+        Task { @MainActor [weak self] in await self?.queue.refresh() }
+        return true
+    }
 }

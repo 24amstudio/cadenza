@@ -22,6 +22,12 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+html.host-embedded,
+html.host-embedded body,
+html.host-embedded #__nuxt {
+  background: transparent;
+}
+
 button,
 input {
   font: inherit;

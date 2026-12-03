@@ -14,4 +14,12 @@ enum LocalAddress {
             || (bytes[0] == 172 && (16...31).contains(bytes[1]))
             || (bytes[0] == 169 && bytes[1] == 254)
     }
+
+    static func isLoopback(_ endpoint: NWEndpoint) -> Bool {
+        guard case .hostPort(let host, _) = endpoint else { return false }
+        let value = String(describing: host).lowercased()
+        if value == "::1" || value.hasPrefix("::1%") { return true }
+        let bytes = value.split(separator: ".").compactMap { UInt8($0) }
+        return bytes.count == 4 && bytes[0] == 127
+    }
 }

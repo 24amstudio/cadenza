@@ -17,6 +17,7 @@ final class WebRemoteListener {
     private(set) var ready = false
     private var startResult: CheckedContinuation<Void, Error>?
     var onSocket: ((WebRemoteSession) -> Void)?
+    var onEmbeddedWorkspaceSocket: ((WebRemoteSession, String, String) -> Bool)?
     /// Stage receivers connect here. The role says whether the socket is a Tier-2 browser or a Tier-3 Android TV.
     var onStageSocket: ((WebRemoteSession, String) -> Void)?
     /// Wi-Fi Remote audio sockets on `/cast/live?role=remote_audio`.
@@ -91,6 +92,10 @@ final class WebRemoteListener {
         let key = ObjectIdentifier(session)
         sessions[key] = session
         session.onSocketOpened = { [weak self] socket in self?.onSocket?(socket) }
+        session.onEmbeddedWorkspaceAuthenticated = { [weak self] socket, token, clientVersion in
+            guard LocalAddress.isLoopback(connection.endpoint) else { return false }
+            return self?.onEmbeddedWorkspaceSocket?(socket, token, clientVersion) == true
+        }
         session.onStageSocketOpened = { [weak self] socket, role in self?.onStageSocket?(socket, role) }
         session.onRemoteAudioSocketOpened = { [weak self] socket in self?.onRemoteAudioSocket?(socket) }
         session.onSingSocketOpened = { [weak self] socket in self?.onSingSocket?(socket) }

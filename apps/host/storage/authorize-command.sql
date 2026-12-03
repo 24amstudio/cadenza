@@ -73,6 +73,7 @@ SELECT CASE
     NOT EXISTS (SELECT 1 FROM anchor WHERE state = 'pending')
     OR :before_entry_id = :entry_id
   ) THEN 'invalid_anchor'
+  WHEN :host_workspace = 1 THEN 'allowed'
   WHEN (SELECT requested_by FROM target) IS NULL THEN 'forbidden'
   WHEN (SELECT allow_cross_remote_edits FROM policy) = 1 THEN 'allowed'
   WHEN (SELECT requested_by FROM target) != :actor_id THEN 'forbidden'

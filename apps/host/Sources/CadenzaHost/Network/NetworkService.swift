@@ -27,6 +27,7 @@ final class NetworkService {
         let cancelTransport: () -> Void
         var remoteId: String?
         var remoteVersion: String?
+        var isEmbeddedWorkspace = false
         var authenticated = false
         var status: SessionStatus?
         var effectiveDecision: EffectiveTransportDecision?
@@ -283,6 +284,31 @@ final class NetworkService {
             guard let self, let peer, self.peers[peer.id]?.authenticated == false else { return }
             self.disconnect(peer.id)
         }
+        return peer.id
+    }
+
+    func acceptEmbeddedWeb(
+        send: @escaping (Data) -> Bool, cancel: @escaping () -> Void, clientVersion: String,
+        authorize: (String) -> Bool
+    ) -> String? {
+        guard peers.count < 32 else {
+            cancel()
+            return nil
+        }
+        let peer = Peer(transport: "lan", send: { data, _ in send(data) ? .accepted : .failed }, cancel: cancel)
+        guard authorize(peer.id) else {
+            cancel()
+            return nil
+        }
+        peer.remoteId = EmbeddedWorkspaceAccess.actorId
+        peer.remoteVersion = clientVersion
+        peer.isEmbeddedWorkspace = true
+        peer.authenticated = true
+        peers[peer.id] = peer
+        logger?.log(
+            .info, category: "network", action: "workspace.connected", "Host Music workspace connected",
+            metadata: ["peer": peer.id, "transport": peer.transport, "client": "embedded-web"]
+        )
         return peer.id
     }
 

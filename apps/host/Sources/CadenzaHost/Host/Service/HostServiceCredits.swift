@@ -13,11 +13,11 @@ extension HostService {
     }
 
     func deliverCredits() {
-        for peer in network.peers.values where peer.authenticated { sendCredits(peer) }
+        for peer in network.peers.values where peer.authenticated && !peer.isEmbeddedWorkspace { sendCredits(peer) }
     }
 
     func sendCredits(_ peer: NetworkService.Peer) {
-        guard let actor = peer.remoteId else { return }
+        guard !peer.isEmbeddedWorkspace, let actor = peer.remoteId else { return }
         let sent = lastCreditSent[peer.id] ?? 0
         let acknowledged = acknowledgedCredits[peer.id] ?? 0
         guard sent - acknowledged < 8 else { return }

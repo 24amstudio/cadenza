@@ -121,7 +121,8 @@ export class HostClient {
 
   constructor(options: HostClientOptions) {
     this.options = options;
-    this.credential = options.credentials.read();
+    this.credential =
+      options.embeddedToken === undefined ? options.credentials.read() : null;
     this.commands = new CommandTracker(
       options.schedule,
       timing.commandSettleMs,
@@ -177,7 +178,11 @@ export class HostClient {
       };
     }
 
-    if (this.pendingPairing === null && this.credential === null) {
+    if (
+      this.pendingPairing === null &&
+      this.credential === null &&
+      this.options.embeddedToken === undefined
+    ) {
       this.setPhase('unpaired', null);
 
       return;
@@ -219,7 +224,14 @@ export class HostClient {
   }
 
   retry(): void {
-    if (this.pendingPairing === null && this.credential === null) return;
+    if (
+      this.pendingPairing === null &&
+      this.credential === null &&
+      this.options.embeddedToken === undefined
+    ) {
+      return;
+    }
+
     this.cancelReconnect?.();
     this.cancelReconnect = null;
     this.connect();
@@ -477,6 +489,20 @@ export class HostClient {
 
   private handshake(socket: SocketLike): void {
     if (this.socket !== socket) return;
+
+    if (this.options.embeddedToken !== undefined) {
+      this.options.onChange({ kind: 'traffic', direction: 'out' });
+      socket.send(
+        JSON.stringify({
+          type: 'embedded.auth',
+          version: 1,
+          token: this.options.embeddedToken,
+          client_version: this.options.remoteVersion,
+        }),
+      );
+
+      return;
+    }
 
     if (this.pendingPairing !== null) {
       const proof = this.pendingPairing.proof;
@@ -851,7 +877,11 @@ export class HostClient {
       return;
     }
 
-    if (this.pendingPairing === null && this.credential === null) {
+    if (
+      this.pendingPairing === null &&
+      this.credential === null &&
+      this.options.embeddedToken === undefined
+    ) {
       this.setPhase('unpaired', null);
 
       return;

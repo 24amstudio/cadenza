@@ -20,7 +20,11 @@ final class WebRemoteSession {
     private var phase: Phase = .head
     private var buffer: [UInt8] = []
     private var queuedBytes = 0
+    private var embeddedCandidate = false
+    private var dispatchedFirstMessage = false
+    private var embeddedAuthTimeout: Task<Void, Never>?
     var onSocketOpened: ((WebRemoteSession) -> Void)?
+    var onEmbeddedWorkspaceAuthenticated: ((WebRemoteSession, String, String) -> Bool)?
     /// Called for a stage receiver's socket, with its `role` query value.
     var onStageSocketOpened: ((WebRemoteSession, String) -> Void)?
     /// Called for a Wi-Fi Remote audio socket. Its binary clock pongs reach `onBinary`.
@@ -138,7 +142,9 @@ final class WebRemoteSession {
     private func route(_ request: WebRemoteRequest) {
         switch WebRemoteRequest.route(request, allowedHosts: allowedHosts(), singPageToken: singPageToken?()) {
         case .socket(let key):
-            openSocket(key: key)
+            openSocket(key: key, embeddedCandidate: false)
+        case .embeddedSocket(let key):
+            openSocket(key: key, embeddedCandidate: true)
         case .stageSocket(let key, let role):
             openStageSocket(key: key, role: role)
         case .remoteAudioSocket(let key):
@@ -182,12 +188,19 @@ final class WebRemoteSession {
         finish(writing: data)
     }
 
-    private func openSocket(key: String) {
+    private func openSocket(key: String, embeddedCandidate: Bool) {
         phase = .socket
+        self.embeddedCandidate = embeddedCandidate
         connection.send(
             content: WebSocketFraming.handshakeResponse(forKey: key), contentContext: .defaultMessage, isComplete: true,
             completion: .contentProcessed { _ in })
-        onSocketOpened?(self)
+        if embeddedCandidate {
+            embeddedAuthTimeout = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, !self.dispatchedFirstMessage else { return }
+                self.finish(writing: WebSocketFraming.closeFrame(code: 1008))
+            }
+        }
         handleFrames()
     }
 
@@ -225,7 +238,7 @@ final class WebRemoteSession {
                 guard phase == .socket else { return }
                 switch event {
                 case .text(let bytes):
-                    onText?(bytes)
+                    handleText(bytes)
                 case .binary(let bytes):
                     onBinary?(bytes)
                 case .ping(let payload):
@@ -241,6 +254,38 @@ final class WebRemoteSession {
             finish(writing: WebSocketFraming.closeFrame(code: violation.closeCode))
         } catch {
             finish(writing: nil)
+        }
+    }
+
+    private func handleText(_ bytes: [UInt8]) {
+        guard !dispatchedFirstMessage else {
+            onText?(bytes)
+            return
+        }
+        guard bytes.count <= 4_096 else {
+            finish(writing: WebSocketFraming.closeFrame(code: 1009))
+            return
+        }
+        switch EmbeddedWorkspaceHandshake.parse(Data(bytes)) {
+        case .embedded(let token, let clientVersion):
+            guard embeddedCandidate,
+                LocalAddress.isLoopback(connection.endpoint),
+                onEmbeddedWorkspaceAuthenticated?(self, token, clientVersion) == true
+            else {
+                finish(writing: WebSocketFraming.closeFrame(code: 1008))
+                return
+            }
+            dispatchedFirstMessage = true
+            embeddedAuthTimeout?.cancel()
+            embeddedAuthTimeout = nil
+        case .invalid:
+            finish(writing: WebSocketFraming.closeFrame(code: 1008))
+        case .remote:
+            dispatchedFirstMessage = true
+            embeddedAuthTimeout?.cancel()
+            embeddedAuthTimeout = nil
+            onSocketOpened?(self)
+            onText?(bytes)
         }
     }
 
@@ -260,6 +305,8 @@ final class WebRemoteSession {
         guard phase != .finished else { return }
         let wasSocket = phase == .socket
         phase = .finished
+        embeddedAuthTimeout?.cancel()
+        embeddedAuthTimeout = nil
         buffer.removeAll()
         if let final {
             connection.send(

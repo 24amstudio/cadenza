@@ -132,6 +132,7 @@ export function harness<Client extends HostClient = HostClient>(
   credentials: MemoryCredentials = new MemoryCredentials(),
   progressiveArtwork = false,
   createClient?: (options: HostClientOptions) => Client,
+  embeddedToken?: string,
 ): Harness<Client> {
   const clock = new Clock();
   const sockets: FakeSocket[] = [];
@@ -159,6 +160,8 @@ export function harness<Client extends HostClient = HostClient>(
     onChange: (change) => changes.push(change),
     progressiveArtwork,
   };
+
+  if (embeddedToken !== undefined) options.embeddedToken = embeddedToken;
 
   // SAFETY: Client is HostClient unless the caller passes createClient, and only a caller that names a subclass passes it.
   return {

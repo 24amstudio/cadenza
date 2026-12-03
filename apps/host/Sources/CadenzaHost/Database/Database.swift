@@ -51,11 +51,15 @@ final class Database {
                     try migrate("main/006-crossover-room-profiles")
                     version = 7
                 }
+                if version == 7 {
+                    try migrate("main/007-embedded-workspace")
+                    version = 8
+                }
             } else if role == .logs, version == 0 {
                 try migrate("system/000-initial")
                 version = 1
             }
-            let expectedVersion: Int64 = role == .main ? 7 : 1
+            let expectedVersion: Int64 = role == .main ? 8 : 1
             guard
                 version == expectedVersion,
                 try query("PRAGMA user_version").first?["user_version"]?.integer == expectedVersion

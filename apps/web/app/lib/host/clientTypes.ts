@@ -86,6 +86,7 @@ export interface HostClientOptions {
   defaultName: string;
   openSocket: (url: string) => SocketLike;
   credentials: CredentialStore;
+  embeddedToken?: string;
   monotonicNow: () => number;
   schedule: (callback: () => void, delayMs: number) => () => void;
   newId: () => string;

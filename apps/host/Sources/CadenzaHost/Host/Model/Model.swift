@@ -27,12 +27,7 @@ final class HostModel {
     var previousCrashRecord: String?
     var onboardingComplete = UserDefaults.standard.bool(forKey: "onboardingComplete")
     var showingSetup = false
-    var selectedSection: HostSection = .listen
-    var clientQuery = ""
-    var clientScope: HostClientSearchScope = .catalog
-    var clientResults: [Song] = []
-    var clientSearching = false
-    var clientSearchMessage: String?
+    var selectedSection: HostSection = .musicWorkspace
     var connectedRemotes: [PairedRemote] = []
     var hostTransportPolicy: HostTransportPolicy = {
         guard let data = UserDefaults.standard.data(forKey: "hostTransportPolicy"),
@@ -58,8 +53,6 @@ final class HostModel {
     let singModel = SingModelManager()
     private var updateScheduler: NSBackgroundActivityScheduler?
     private var toastTask: Task<Void, Never>?
-    var clientSearchTask: Task<Void, Never>?
-    var clientSearchGeneration = 0
     private var watchdog: HostWatchdog?
 
     func saveTransportPolicy() {

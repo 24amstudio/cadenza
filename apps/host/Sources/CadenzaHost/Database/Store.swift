@@ -141,7 +141,9 @@ final class HostStore {
     }
 
     func remotes() throws -> [SQLRow] {
-        try database.query("SELECT remote_id, display_name, revoked_at_ms FROM paired_remotes ORDER BY paired_at_ms")
+        try database.query(
+            "SELECT remote_id, display_name, revoked_at_ms FROM paired_remotes WHERE remote_id != ? ORDER BY paired_at_ms",
+            [.text(EmbeddedWorkspaceAccess.actorId)])
     }
 
     func remoteName(_ id: String?) throws -> String {
@@ -171,6 +173,7 @@ final class HostStore {
                 authorization,
                 named: [
                     "actor_id": .text(actor), "host_epoch": .text(epoch), "now_host_ms": .integer(monotonicMs()),
+                    "host_workspace": .integer(actor == EmbeddedWorkspaceAccess.actorId ? 1 : 0),
                     "expires_at_host_ms": .integer(expiry), "expected_revision": .integer(expected),
                     "kind": .text(action.kind), "entry_id": entryId.map(SQLValue.text) ?? .null,
                     "before_entry_id": action.beforeEntryId.map(SQLValue.text) ?? .null,
@@ -307,7 +310,7 @@ final class HostStore {
                     "SELECT * FROM playback_sessions WHERE occurrence_id=?", [.text(occurrence)]
                 ).first, let source = session["source"]?.string, let song = session["song_id"]?.string
             else { return }
-            if let owner = session["requested_by"]?.string {
+            if let owner = session["requested_by"]?.string, owner != EmbeddedWorkspaceAccess.actorId {
                 try appendCredit(
                     remoteId: owner, occurrence: occurrence, source: source, song: song,
                     milliseconds: milliseconds, counted: session["counted"]?.integer == 1)

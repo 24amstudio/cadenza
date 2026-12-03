@@ -19,7 +19,9 @@ extension HostService {
         clipboardMonitor.startPolling(
             originDeviceId: hostId,
             isWanted: { [weak self] in
-                self?.network.peers.values.contains { $0.authenticated && $0.transport != "ble" } ?? false
+                self?.network.peers.values.contains {
+                    $0.authenticated && !$0.isEmbeddedWorkspace && $0.transport != "ble"
+                } ?? false
             },
             send: { [weak self] clip in
                 guard HostClipboardPreference.isEnabled else { return }
@@ -29,7 +31,9 @@ extension HostService {
 
     private func broadcastClipboard(_ clip: ClipboardSyncPayload) {
         for peer in network.peers.values
-        where peer.authenticated && peer.transport != "ble" && peer.remoteId != clip.originDeviceId {
+        where peer.authenticated && !peer.isEmbeddedWorkspace && peer.transport != "ble"
+            && peer.remoteId != clip.originDeviceId
+        {
             network.send(Frame(type: "clipboard.sync", clipboard: clip), to: peer)
         }
     }

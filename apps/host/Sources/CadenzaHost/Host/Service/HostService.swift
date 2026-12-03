@@ -28,6 +28,7 @@ final class HostService {
     var pendingAuthentications: [String: PendingAuthentication] = [:]
     var onPairingCode: ((String?) -> Void)?
     let webRemote = WebRemoteListener()
+    let embeddedWorkspace = EmbeddedWorkspaceAccess()
     let queue: QueueCoordinator
     lazy var browse = BrowseService(catalog: catalog, library: MusicLibraryBrowser(bridge: music))
     private(set) var configuration: HostConfiguration
@@ -64,6 +65,7 @@ final class HostService {
     let recommendationFeedbackModel = RecommendationFeedbackModel()
     private var listenerRecovery: Task<Void, Never>?
     private var serviceRunning = false
+    var isServiceRunning: Bool { serviceRunning }
     private let latencyLog = Logger(subsystem: "app.cadence.host", category: "latency")
     var onSnapshot: ((HostSnapshot) -> Void)?
     // A song change waits briefly for its cover, so the title and the cover reach the Remote together.
@@ -122,6 +124,9 @@ final class HostService {
         }
         network.logger = logger
         webRemote.onSocket = { [weak self] socket in self?.openWebSocket(socket) }
+        webRemote.onEmbeddedWorkspaceSocket = { [weak self] socket, token, version in
+            self?.openEmbeddedWorkspaceSocket(socket, token: token, clientVersion: version) == true
+        }
         configureStage()
         configureSingPage()
         configureRemoteAudio()
@@ -155,12 +160,16 @@ final class HostService {
         queue.onCredits = { [weak self] in self?.deliverCredits() }
         queue.onIssue = { [weak self] message in self?.onIssue?(message) }
         queue.connectedRemoteIds = { [weak self] in
-            Set(self?.network.peers.values.compactMap { $0.authenticated ? $0.remoteId : nil } ?? [])
+            Set(
+                self?.network.peers.values.compactMap {
+                    $0.authenticated && !$0.isEmbeddedWorkspace ? $0.remoteId : nil
+                } ?? [])
         }
         network.onFrame = { [weak self] peer, frame in self?.receive(frame, from: peer) }
         network.onFailure = { [weak self] reason in self?.recoverListener(reason) }
         network.onIssue = { [weak self] message in self?.onIssue?(message) }
         network.onDisconnect = { [weak self] id in
+            self?.embeddedWorkspace.disconnected(peerId: id)
             self?.pendingAuthentications.removeValue(forKey: id)
             self?.lastCreditSent.removeValue(forKey: id)
             self?.acknowledgedCredits.removeValue(forKey: id)
@@ -263,6 +272,7 @@ final class HostService {
 
     func stop() {
         serviceRunning = false
+        if let peerId = embeddedWorkspace.revoke() { network.disconnect(peerId) }
         pinRotation?.cancel()
         pinRotation = nil
         logger.log(.info, category: "host.lifecycle", action: "service.stop", "Host service stopping")
@@ -394,11 +404,26 @@ final class HostService {
                 try authenticate(frame, peer: peer)
                 return
             }
-            guard let actor = peer.remoteId,
-                try store.database.query(
-                    "SELECT remote_id FROM paired_remotes WHERE remote_id=? AND revoked_at_ms IS NULL", [.text(actor)]
-                ).first != nil
-            else { throw CadenzaError.failure("revoked", "This Remote is no longer paired.") }
+            guard let actor = peer.remoteId else {
+                throw CadenzaError.failure("revoked", "This Remote is no longer paired.")
+            }
+            if peer.isEmbeddedWorkspace {
+                guard embeddedWorkspace.isActive(peerId: peer.id), actor == EmbeddedWorkspaceAccess.actorId else {
+                    throw CadenzaError.failure("revoked", "The Host Music workspace session expired.")
+                }
+                guard EmbeddedWorkspaceAccess.allowsMessage(type: frame.type, actionKind: frame.action?.kind) else {
+                    throw CadenzaError.failure("forbidden", "This action is not available in the Host Music workspace.")
+                }
+            } else {
+                guard
+                    try store.database.query(
+                        "SELECT remote_id FROM paired_remotes WHERE remote_id=? AND revoked_at_ms IS NULL",
+                        [.text(actor)]
+                    ).first != nil
+                else {
+                    throw CadenzaError.failure("revoked", "This Remote is no longer paired.")
+                }
+            }
             switch frame.type {
             case "host.update":
                 handleHostUpdate(frame, peer: peer)

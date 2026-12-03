@@ -3,8 +3,6 @@ import SwiftUI
 
 struct SettingsMusicPane: View {
     @Bindable var model: HostModel
-    @State private var assignments: [String: String] = [:]
-    @State private var discardMissing = false
     @State private var accessibilityGranted = false
     @State private var mediaUserToken = ""
     @State private var hasStoredMediaToken = false
@@ -42,33 +40,7 @@ struct SettingsMusicPane: View {
                 Text("macOS asks for these permissions. Cadenza Host can't turn them on for you.")
             }
 
-            if let service = model.service {
-                Section {
-                    Button("Rebuild Queue From Music") { rebuildQueue(service) }
-                    DisclosureGroup("Advanced") {
-                        Toggle("Remove saved requests that no longer match Music", isOn: $discardMissing)
-                        ForEach(service.queue.nativeRows, id: \.token) { row in
-                            Picker(
-                                row.title + " — " + row.artist,
-                                selection: Binding(
-                                    get: { assignments[row.token] ?? "" },
-                                    set: { assignments[row.token] = $0.isEmpty ? nil : $0 })
-                            ) {
-                                Text("No saved request").tag("")
-                                ForEach(savedRequests(service), id: \.id) { entry in
-                                    Text(entry.label).tag(entry.id)
-                                }
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Queue")
-                } footer: {
-                    Text(
-                        "Rebuild matches saved Cadenza requests to Music's current queue after Music changes outside Cadenza Host."
-                    )
-                }
-            }
+            SettingsQueueSection(model: model)
 
             RecommendationSettingsSection(model: model)
 
@@ -108,7 +80,6 @@ struct SettingsMusicPane: View {
         }
         .formStyle(.grouped)
         .onAppear {
-            assignments = model.service?.queue.nativeAssignments ?? [:]
             refreshAccessibility()
             refreshMediaUserTokenStatus()
             if let checker = model.service?.music.automation {
@@ -118,11 +89,6 @@ struct SettingsMusicPane: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshAccessibility()
         }
-    }
-
-    private struct SavedRequest: Identifiable {
-        let id: String
-        let label: String
     }
 
     private func refreshAccessibility() {
@@ -188,20 +154,4 @@ struct SettingsMusicPane: View {
         NSWorkspace.shared.open(url)
     }
 
-    private func rebuildQueue(_ service: HostService) {
-        do {
-            try service.queue.reconcile(assignments, discardMissing: discardMissing)
-            model.notify("Queue rebuilt from Music.")
-        } catch {
-            model.showError("Queue could not be rebuilt", error.localizedDescription)
-        }
-    }
-
-    private func savedRequests(_ service: HostService) -> [SavedRequest] {
-        (try? service.store.pending().compactMap { row in
-            guard let id = row["entry_id"]?.string, let title = row["title"]?.string else { return nil }
-            let name = try service.store.remoteName(row["requested_by"]?.string)
-            return SavedRequest(id: id, label: title + " · " + name)
-        }) ?? []
-    }
 }

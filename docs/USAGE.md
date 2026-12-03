@@ -45,7 +45,7 @@ Queue shows song, artist, requesting Remote, duration, estimated wait, and total
 
 Estimates include the current song's remaining duration and every preceding finite request. They exclude unbounded AutoPlay recommendations and unobserved AutoMix overlap. Unknown duration produces an unknown downstream estimate.
 
-When paused, the queue remains visible with paused status. External changes in Music must be reconciled before dependent edits are accepted.
+When paused, the queue remains visible with paused status. Songs that Music adds outside Cadenza Host appear as Host items and do not block queue edits.
 
 ## Share the clipboard
 
@@ -96,11 +96,9 @@ Settings shows the version, build profile and immutable Git/source identity. **C
 
 ## Recover an unresolved queue
 
-On Host, open Settings → Reconcile native queue.
+Cadenza Host reads Music's queue on track changes and periodically, and matches saved requests to it automatically. A request pairs with a Music row only when the song appears exactly once on each side.
 
-Match each native row to the saved request it represents. Leave genuine Host-originated items unassigned. A saved request cannot be assigned twice or assigned to a different song.
-
-If a saved request is no longer present, explicitly select the option to cancel missing saved requests. Cadenza does not silently invent ownership after an ambiguous native change or restart.
+Requests that cannot be matched safely appear under Settings → Music → Queue. Choose the Music row that matches the request, or remove the request. Removing it changes Cadenza's queue only, never Music's.
 
 After the Host applies verified assignments, choose **Check status** on an unconfirmed Remote request. A confirmed queue outcome is returned when available. If Host reviewed an action whose original outcome remains unknowable, Remote releases its pending control and keeps that uncertainty explicit; it does not replay the command.
 

@@ -174,8 +174,6 @@ struct HostClientQueue: View {
                     .font(.callout)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Rebuild Queue From Music") { model.selectedSection = .music }
-                    .buttonStyle(.link)
             }
 
             if items.isEmpty {

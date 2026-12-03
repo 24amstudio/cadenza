@@ -1,5 +1,7 @@
 import Foundation
+import Observation
 
+@Observable
 @MainActor
 final class QueueCoordinator {
     let store: HostStore
@@ -69,7 +71,6 @@ final class QueueCoordinator {
     var busy: Bool { locked || draining || !waiting.isEmpty }
     var commandsIdle: Bool { activeCommand == nil && waiting.isEmpty }
     var isPlaying: Bool { lastStatus?.playing == true }
-    var nativeAssignments: [String: String] { bindings }
 
     func bindHostRequest(token: String, entryId: String) {
         bindings[token] = entryId
@@ -329,15 +330,15 @@ final class QueueCoordinator {
             if let id = bindings.removeValue(forKey: removed.token), id != current?.entryId { try store.remove(id) }
         }
         // A saved request with no Music row and no visible row it could be is no longer in Music's queue. Cancelling it
-        // here stops it blocking every request until someone reconciles by hand.
+        // here stops it blocking every request.
         if freshRead, activeCommand == nil, waiting.isEmpty {
+            try adoptUniqueMatches(observed: observed)
             _ = try settleUnboundRequests(observed: observed)
         }
         let unresolved = try store.pending().contains { entry in
             guard let id = entry["entry_id"]?.string else { return true }
             return !observed.contains { bindings[$0.token] == id }
         }
-        let externalRows = observed.contains { bindings[$0.token] == nil }
         if observed.map(\.token) != nativeRows.map(\.token) {
             try store.reorder(observed.compactMap { bindings[$0.token] })
             try store.bump()
@@ -346,18 +347,14 @@ final class QueueCoordinator {
         if case .failure(let error) = nativeRead {
             synchronized = false
             issue = error.localizedDescription
-        } else if externalRows {
-            synchronized = false
-            issue =
-                "Music's Playing Next queue changed outside Cadenza Host. "
-                + "Review the queue before requesting another action."
         } else {
             synchronized = queueVerified && !unresolved
             if !queueVerified {
                 issue = queueUnreadReason
             } else {
                 issue =
-                    unresolved ? "Some saved requests cannot be matched to Music. Reconcile them in Cadenza Host." : nil
+                    unresolved
+                    ? "Some saved requests need a match in Cadenza Host's Music settings before queue edits resume." : nil
             }
         }
         if refreshQuality, now - lastQualityAt > Self.qualityIntervalMs, !connectedRemoteIds().isEmpty,
@@ -574,7 +571,7 @@ final class QueueCoordinator {
         }
         try store.authorize(actor: actor, command: command, entryId: target)
         guard !action.kind.hasPrefix("queue.") || synchronized else {
-            throw CadenzaError.failure("native_queue_unavailable", issue ?? "Reconcile Music's native queue first.")
+            throw CadenzaError.failure("native_queue_unavailable", issue ?? "Music's queue has not been read yet. Try again in a moment.")
         }
         // Music ignores these requests while no song is loaded, so dispatching one could never be confirmed.
         if ["queue.enqueue", "queue.play_next"].contains(action.kind), current == nil {
@@ -662,7 +659,7 @@ final class QueueCoordinator {
             try journal.finish(command, actor: actor, result: result)
             if dispatched {
                 synchronized = false
-                issue = "A native action is unconfirmed. Reconcile the queue before retrying."
+                issue = "A native action may not have finished. Cadenza Host is checking Music's queue again."
             }
             return result
         }
@@ -935,44 +932,20 @@ final class QueueCoordinator {
         }
     }
 
-    func reconcile(_ assignments: [String: String], discardMissing: Bool) throws {
-        guard !busy else { throw CadenzaError.failure("busy", "Wait for Music's current action before reconciling.") }
-        let rows = try music.accessibility.rows(deadline: monotonicMs() + 4_000)
-        guard Set(assignments.values).count == assignments.count else {
-            throw CadenzaError.failure("invalid_state", "Each saved request can be assigned only once.")
-        }
+    /// Records row-to-request matches the caller has verified, in Music's order, and settles the receipts they confirm.
+    func bindRequests(_ pairs: [String: String], observed: [NativeQueueRow]) throws {
+        guard !pairs.isEmpty else { return }
         try store.database.transaction {
-            let missing = try store.pending().compactMap { $0["entry_id"]?.string }.filter {
-                !assignments.values.contains($0)
-            }
-            guard discardMissing || missing.isEmpty else {
-                throw CadenzaError.failure(
-                    "invalid_state", "Assign every saved request or explicitly cancel missing requests.")
-            }
-            for id in missing { try store.remove(id) }
-            for (token, id) in assignments {
-                guard let row = rows.first(where: { $0.token == token }),
-                    let saved = try store.entry(id), saved["state"]?.string == "pending",
-                    row.title == saved["title"]?.string, row.artist == saved["artist"]?.string
-                else {
-                    throw CadenzaError.failure(
-                        "invalid_state", "The selected native row does not match the saved song.")
-                }
+            for (token, id) in pairs {
                 try store.database.run(
                     "UPDATE queue_entries SET native_token=?,native_confirmed=1 WHERE entry_id=?",
                     [.text(token), .text(id)])
             }
             try store.bump()
         }
-        bindings = assignments
-        nativeRows = rows
-        try store.reorder(rows.compactMap { assignments[$0.token] })
-        try journal.reconcileQueue(assignments: Set(assignments.values))
-        queueVerified = true
-        queueUnreadReason = nil
-        synchronized = true
-        issue = nil
-        publish()
+        bindings.merge(pairs) { _, new in new }
+        try store.reorder(observed.compactMap { bindings[$0.token] })
+        try store.bump()
+        try journal.reconcileQueue(assignments: Set(bindings.values))
     }
-
 }

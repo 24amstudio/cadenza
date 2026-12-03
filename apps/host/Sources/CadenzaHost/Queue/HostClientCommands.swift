@@ -139,7 +139,7 @@ extension QueueCoordinator {
         try await readState(includeQueue: true, refreshQuality: false)
         guard synchronized else {
             throw CadenzaError.failure(
-                "native_queue_unavailable", issue ?? "Rebuild the queue from Music before adding a song.")
+                "native_queue_unavailable", issue ?? "Music's queue has not been read yet. Try again in a moment.")
         }
         let before = nativeRows
         try await music.prepare(song) { [weak self] in self?.preparationToken == preparation }

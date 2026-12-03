@@ -31,7 +31,9 @@ export type IconName =
   | 'bluetooth'
   | 'wifi'
   | 'ambient'
-  | 'playlist-add';
+  | 'playlist-add'
+  | 'theatre'
+  | 'microphone';
 
 // Paths are drawn on a 24-unit grid. Transport glyphs are solid; everything else is a 1.8-unit outline.
 const iconPaths: Record<IconName, string[]> = {
@@ -145,6 +147,18 @@ const iconPaths: Record<IconName, string[]> = {
     'M4 16.5h6',
     'M18 13.5v7',
     'M14.5 17h7',
+  ],
+  // A proscenium arch with a curtain on the stage line, for Theatre mode.
+  theatre: [
+    'M4 20V9.5a8 8 0 0 1 16 0V20',
+    'M2.5 20h19',
+    'M9 20v-5.5a3 3 0 0 1 6 0V20',
+  ],
+  microphone: [
+    'M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3Z',
+    'M6 11.5a6 6 0 0 0 12 0',
+    'M12 17.5v3',
+    'M9 20.5h6',
   ],
 };
 

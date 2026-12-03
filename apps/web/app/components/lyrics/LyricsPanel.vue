@@ -257,13 +257,13 @@ h2 {
   display: none;
 }
 
-.lyrics-viewport:focus-within {
+.lyrics-viewport:has(:focus-visible) {
   outline: 2px solid var(--color-accent);
   outline-offset: 4px;
   border-radius: var(--radius-panel);
 }
 
-.lyrics-scroll:focus-visible {
+.lyrics-scroll:focus {
   outline: none;
 }
 

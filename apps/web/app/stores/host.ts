@@ -916,6 +916,7 @@ export const useHostStore = defineStore('host', () => {
 
   return {
     livePositionMs,
+    embeddedMode,
     phase,
     attempt,
     phaseMessage,

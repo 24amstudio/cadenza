@@ -60,11 +60,33 @@ receipt, because the Host has no Remote to answer.
 
 The intended production backend uses the MIT-licensed
 [`mlx-community/mel-roformer-kim-vocal-2-mlx`](https://huggingface.co/mlx-community/mel-roformer-kim-vocal-2-mlx)
-checkpoint through the pinned MIT-licensed
+checkpoint through a vendored, patched copy of the MIT-licensed
 [`mel-roformer-mlx-swift`](https://github.com/xocialize/mel-roformer-mlx-swift)
-package. It runs the model's native STFT, mel-band split, transformer, mask,
-and inverse-STFT path on Apple Silicon. The model implements the
+package (`apps/host/vendor/`, upstream 0.1.2; see [credits](credits.md)). It
+runs the model's native STFT, mel-band split, transformer, mask, and
+inverse-STFT path on Apple Silicon. The model implements the
 [Mel-Band RoFormer](https://arxiv.org/abs/2310.01809).
+
+The upstream package spent most of a one-second window on a per-frequency CPU
+round trip in the mask merge and a per-frame overlap-add. On an Apple M4 it
+took about 830 ms per window, close to real time. The vendored copy merges and
+overlap-adds with one scatter-add each, uses MLX's fused attention, RMS norm
+and RoPE kernels, and runs the transformer stack in Float16. A window takes
+about 165 ms (`tools/sing/benchmark.sh`). On a speech-over-chord test mix the
+output matches the upstream Float32 result (23.2 dB SDR against the clean
+speech) and stays finite on full-scale noise, clipped loud input, silence, and
+near-denormal input.
+
+Patch invariants to keep when updating the vendored copy:
+
+- The window and the RoPE angular rates stay Float32. Their errors are amplified
+  by the STFT and by the position multiplication, and BFloat16 was audibly
+  noisier than Float16.
+- The checkpoints use interleaved-pair RoPE, so the fused kernel runs with
+  `traditional: true`. The checkpoint stores angular rates and the kernel takes
+  their reciprocals.
+- `F.normalize` clamps the norm at 1e-12. The fused RMS norm clamps the mean
+  square instead, so its epsilon is `1e-24 / dim`.
 
 The release pins the model snapshot to commit
 `64cbfcb004e39430e5f584552c05949440ec39ce`. It validates the model's
@@ -86,9 +108,19 @@ stereo fallback. Audio, model bytes, and cache paths never cross the
 authenticated Remote session.
 
 Cadenza resamples each device-rate window to 44.1 kHz, feeds one-second windows
-with 50% overlap, and resamples the vocal estimate back to the device rate.
-The model supports variable time axes, so this keeps the processing window
-bounded while retaining overlap-add continuity. Preparation runs a real
+with 50 ms of neighbouring audio on each side, keeps only the centre second, and
+resamples the vocal estimate back to the device rate. The model supports
+variable time axes, so the window stays bounded at 1.1 s of work per second of
+audio.
+
+The context exists because the model separates the first and last few tens of
+milliseconds of any input poorly. Hard-cut one-second windows leaked the vocal
+at -15 dB (first 20 ms) and -14 dB (last 20 ms) relative to the speech, against
+-30 dB in the middle, which is audible as a vocal blip once per second at 0%
+vocal level. With 50 ms of context the edges measure -29 dB, the same as the
+middle and as separating the whole clip in one pass. Overlap-add would also fix
+it but doubles the work. The context adds 50 ms of lookahead to the playback
+delay. Preparation runs a real
 one-second MLX warm-up and publishes its measured prime latency; steady-state
 audio latency is measured separately in the native benchmark. Hosts that
 cannot prime within the one-second live contract report failure instead of

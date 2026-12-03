@@ -411,7 +411,7 @@ final class HostService {
                 guard embeddedWorkspace.isActive(peerId: peer.id), actor == EmbeddedWorkspaceAccess.actorId else {
                     throw CadenzaError.failure("revoked", "The Host Music workspace session expired.")
                 }
-                guard EmbeddedWorkspaceAccess.allowsMessage(type: frame.type, actionKind: frame.action?.kind) else {
+                guard EmbeddedWorkspaceAccess.allowsMessage(type: frame.type) else {
                     throw CadenzaError.failure("forbidden", "This action is not available in the Host Music workspace.")
                 }
             } else {

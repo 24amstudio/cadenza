@@ -7,7 +7,7 @@ final class EmbeddedWorkspaceAccess {
     private static let allowedMessageTypes: Set<String> = [
         "artwork.cancel", "artwork.get", "browse.get", "clock", "command", "command.status", "lyrics.get",
         "motion.get", "artist.motion.get", "operation.cancel", "search", "search.suggest", "session.status",
-        "song.prepare", "state.get", "video.play",
+        "song.prepare", "state.get", "video.play", "log.report",
     ]
 
     private var tokenDigest: String?
@@ -40,9 +40,8 @@ final class EmbeddedWorkspaceAccess {
         tokenDigest != nil && self.peerId == peerId
     }
 
-    static func allowsMessage(type: String, actionKind: String?) -> Bool {
-        guard allowedMessageTypes.contains(type) else { return false }
-        return type != "command" || actionKind?.hasPrefix("sing.") != true
+    static func allowsMessage(type: String) -> Bool {
+        allowedMessageTypes.contains(type)
     }
 
     func disconnected(peerId: String) {

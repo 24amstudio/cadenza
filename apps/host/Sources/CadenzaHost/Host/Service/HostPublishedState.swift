@@ -16,8 +16,6 @@ final class HostPublishedState {
     let stageSuites: StageSuiteStore
     let stage: StageCoordinator
     let remoteAudio = RemoteAudioHub()
-    private var shownOccurrence: String?
-    private var dismissedOccurrence: String?
     private var followedOccurrence: String?
     private(set) var videoOutputTarget = VideoOutputTarget.stored()
     private(set) var lipSyncOffsetMs = UserDefaults.standard.integer(forKey: "lipSyncOffsetMs")
@@ -29,7 +27,6 @@ final class HostPublishedState {
         stageHub = hub
         stageSuites = suites
         stage = StageCoordinator(hub: hub, audio: StageAudioTransmitter(hub: hub), suites: suites)
-        singPage.onUserClosed = { [weak self] in self?.dismissedOccurrence = self?.shownOccurrence }
     }
 
     /// Chooses the Cast mode that the Cast device presents.
@@ -55,27 +52,28 @@ final class HostPublishedState {
     func setVideoOutputTarget(_ target: VideoOutputTarget) {
         videoOutputTarget = target
         UserDefaults.standard.set(target.rawValue, forKey: VideoOutputTarget.defaultsKey)
-        dismissedOccurrence = nil
         if target != .hostDisplay {
             singPage.hide()
             videoLyrics.show(line: nil)
         }
     }
 
-    /// Shows the Sing window with the playing song while the Host output is chosen, and feeds it the lyric clock. A Cast
-    /// device draws the karaoke as its own WebVTT track, so the Mac shows nothing for it. A music video shows its line in
-    /// the overlay over Music's window instead.
+    /// Opens Theatre mode on the Mac when the user asks for it. A Cast device draws its own karaoke, so Theatre stays shut
+    /// while the Cast output is chosen.
+    func openTheatre() {
+        guard videoOutputTarget == .hostDisplay, let url = singPageURL() else { return }
+        singPage.show(url: url)
+    }
+
+    /// Feeds the lyric clock to Theatre mode while a song plays on the Mac. Theatre opens only on request, and a page that
+    /// connects later receives the latest state at once. A Cast device draws the karaoke as its own WebVTT track, and a
+    /// music video shows its line in the overlay over Music's window instead.
     func updateSingPage(snapshot: HostSnapshot, lyrics: LyricDocument?) {
-        guard let current = snapshot.current, let url = singPageURL(), current.song.mediaType != .musicVideo,
-            SingPageVisibility.shouldShow(
-                target: videoOutputTarget, currentOccurrenceId: current.occurrenceId,
-                dismissedOccurrenceId: dismissedOccurrence)
+        guard let current = snapshot.current, current.song.mediaType != .musicVideo, videoOutputTarget == .hostDisplay
         else {
             singPage.hide()
             return
         }
-        singPage.show(url: url)
-        shownOccurrence = current.occurrenceId
         let document = lyrics?.occurrenceId == current.occurrenceId ? lyrics : nil
         singFeed.update(
             state: SingPageState.make(

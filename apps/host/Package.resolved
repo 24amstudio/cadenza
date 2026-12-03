@@ -1,5 +1,5 @@
 {
-  "originHash" : "43fef5597cb6766182182be431e9466acca030386f39d3e5d811557aeb0e0ad5",
+  "originHash" : "80404e53852cd1d3936d493c0c876ab349fb3687ccb11d82b30dacdaccbac1c2",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -8,15 +8,6 @@
       "state" : {
         "revision" : "bb4b61273b5a976bb571859c17f903ebc3439df1",
         "version" : "1.6.0"
-      }
-    },
-    {
-      "identity" : "mel-roformer-mlx-swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/xocialize/mel-roformer-mlx-swift.git",
-      "state" : {
-        "revision" : "22162f8fd5cd8cc09abc47a87c1ecddf3baf5ee3",
-        "version" : "0.1.2"
       }
     },
     {

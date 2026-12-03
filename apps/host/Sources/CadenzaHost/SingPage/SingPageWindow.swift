@@ -5,75 +5,36 @@ import WebKit
 @MainActor
 final class SingPageWindow: NSObject, NSWindowDelegate {
     let accessToken = SingPageWindow.makeAccessToken()
-    var onUserClosed: (@MainActor () -> Void)?
     private var window: NSWindow?
     private var webView: WKWebView?
     private var requestedURL: URL?
-    private var wantsVisible = false
-    private var transitioning = false
 
+    /// Theatre mode is a full-screen window. It exists only while it is open, so each opening starts from a clean window.
     func show(url: URL) {
         let window = window ?? makeWindow()
-        let appearing = !wantsVisible
-        wantsVisible = true
-        if appearing || requestedURL != url {
+        if requestedURL != url {
             requestedURL = url
             webView?.load(URLRequest(url: url))
         }
-        if appearing { present(window) }
-    }
-
-    func hide() {
-        guard let window, wantsVisible else { return }
-        wantsVisible = false
-        guard !transitioning else { return }
-        if window.styleMask.contains(.fullScreen) {
-            transitioning = true
-            window.toggleFullScreen(nil)
-        } else {
-            window.orderOut(nil)
-        }
-    }
-
-    func windowDidEnterFullScreen(_ notification: Notification) {
-        finishTransition()
-    }
-
-    func windowDidExitFullScreen(_ notification: Notification) {
-        finishTransition()
-    }
-
-    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
-        transitioning = false
-    }
-
-    func windowDidFailToExitFullScreen(_ window: NSWindow) {
-        transitioning = false
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        wantsVisible = false
-        onUserClosed?()
-    }
-
-    private func present(_ window: NSWindow) {
-        guard !transitioning else { return }
         window.makeKeyAndOrderFront(nil)
         guard !window.styleMask.contains(.fullScreen) else { return }
-        transitioning = true
         window.toggleFullScreen(nil)
     }
 
-    private func finishTransition() {
-        guard transitioning, let window else { return }
-        transitioning = false
-        if wantsVisible {
-            present(window)
-        } else if window.styleMask.contains(.fullScreen) {
-            transitioning = true
-            window.toggleFullScreen(nil)
-        } else {
-            window.orderOut(nil)
+    func hide() {
+        window?.close()
+    }
+
+    /// Leaving full screen ends Theatre mode. The window closes instead of going back into full screen.
+    func windowDidExitFullScreen(_ notification: Notification) {
+        window?.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        Task { @MainActor [weak self] in
+            self?.window = nil
+            self?.webView = nil
+            self?.requestedURL = nil
         }
     }
 
@@ -87,7 +48,7 @@ final class SingPageWindow: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false)
-        window.title = "Cadenza Sing"
+        window.title = "Cadenza Theatre"
         window.backgroundColor = .black
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.isReleasedWhenClosed = false

@@ -88,6 +88,8 @@ const upcomingIndex = computed(() => {
     : lines.findIndex((line) => line.id === upcoming.value?.id);
 });
 
+const timedContextLines = 3;
+
 const visibleTimedLines = computed(() => {
   const lines = matchingLyrics.value?.lines ?? [];
   const active = activeIndices.value;
@@ -97,8 +99,8 @@ const visibleTimedLines = computed(() => {
 
   if (firstActive < 0 || lastActive < 0) return [];
 
-  const start = Math.max(0, firstActive - 1);
-  const end = Math.min(lines.length, lastActive + 2);
+  const start = Math.max(0, firstActive - timedContextLines);
+  const end = Math.min(lines.length, lastActive + timedContextLines + 1);
 
   return lines.slice(start, end).map((line, offset) => {
     const index = start + offset;
@@ -275,7 +277,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="sing" aria-label="Sing lyrics">
+  <main class="sing" aria-label="Theatre lyrics">
     <header class="sing-head">
       <template v-if="received !== null">
         <h1 class="sing-song">{{ received.state.title }}</h1>
@@ -366,11 +368,16 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: clamp(20px, 3vh, 36px);
-  padding-block-start: max(clamp(16px, 4vw, 56px), env(safe-area-inset-top));
-  padding-block-end: max(clamp(16px, 4vw, 56px), env(safe-area-inset-bottom));
-  padding-inline-start: max(clamp(16px, 4vw, 56px), env(safe-area-inset-left));
-  padding-inline-end: max(clamp(16px, 4vw, 56px), env(safe-area-inset-right));
+  gap: clamp(12px, 2vh, 24px);
+  padding-block-start: max(clamp(12px, 2.6vh, 36px), env(safe-area-inset-top));
+  padding-block-end: max(clamp(12px, 2.6vh, 36px), env(safe-area-inset-bottom));
+  padding-inline-start: max(
+    clamp(16px, 3.4vw, 56px),
+    env(safe-area-inset-left)
+  );
+  padding-inline-end: max(clamp(16px, 3.4vw, 56px), env(safe-area-inset-right));
+  --sing-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: sing-enter 600ms var(--sing-ease) both;
   background:
     linear-gradient(
       120deg,
@@ -420,7 +427,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   justify-content: safe center;
-  gap: clamp(0.55rem, 1.4vh, 1rem);
+  gap: clamp(0.9rem, 2.6vh, 1.75rem);
   overflow: auto;
   overscroll-behavior-y: contain;
   text-align: center;
@@ -428,40 +435,46 @@ onBeforeUnmount(() => {
 
 .sing-line {
   margin: 0;
-  width: min(100%, 34ch);
-  font-size: clamp(1.75rem, 1.1rem + 5vw, 4.25rem);
+  width: min(100%, 44ch);
+  font-size: clamp(1.75rem, 1rem + 4.2vh, 4.6rem);
   font-weight: 700;
   line-height: 1.18;
   text-wrap: balance;
   overflow-wrap: anywhere;
+  transform-origin: center;
   transition:
-    opacity 320ms ease,
-    filter 320ms ease,
-    color 320ms ease;
+    transform 520ms var(--sing-ease),
+    opacity 420ms ease,
+    filter 420ms ease,
+    color 420ms ease;
 }
 
 .sing-line--active {
   color: #fff;
   text-shadow: 0 2px 32px rgb(0 0 0 / 0.36);
+  transform: scale(1);
+  animation: sing-line-enter 480ms var(--sing-ease) both;
 }
 
 .sing-line--near {
-  opacity: 0.7;
-  filter: blur(0.4px);
+  opacity: 0.78;
   font-weight: 600;
+  filter: blur(0.3px);
+  transform: scale(0.97);
 }
 
 .sing-line--far {
-  opacity: 0.43;
-  filter: blur(1.2px);
+  opacity: 0.56;
   font-weight: 600;
+  filter: blur(0.6px);
+  transform: scale(0.94);
 }
 
 .sing-line--next {
   opacity: 0.7;
-  filter: none;
-  font-size: clamp(1.25rem, 1rem + 2vw, 2.25rem);
+  font-size: clamp(1.25rem, 0.9rem + 2.4vh, 2.6rem);
   font-weight: 600;
+  filter: blur(0.3px);
 }
 
 .sing-word {
@@ -492,6 +505,10 @@ onBeforeUnmount(() => {
   font-size: clamp(0.95rem, 0.85rem + 0.4vw, 1.1rem);
   line-height: 1.4;
   text-align: center;
+}
+
+.sing-stage:focus {
+  outline: none;
 }
 
 .sing-stage:focus-visible {
@@ -558,8 +575,24 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sing-line {
+  .sing,
+  .sing-line,
+  .sing-line--active {
+    animation: none;
     transition: none;
+  }
+}
+
+@keyframes sing-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sing-line-enter {
+  from {
+    opacity: 0.35;
+    transform: translateY(0.5em) scale(0.97);
   }
 }
 </style>

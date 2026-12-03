@@ -13,6 +13,10 @@ extension HostService {
         return URL(string: "http://127.0.0.1:\(configuration.webPort)/sing?token=\(token)")
     }
 
+    func openTheatre() {
+        publishedState.openTheatre()
+    }
+
     func openSingSocket(_ socket: WebRemoteSession) {
         let id = publishedState.singFeed.attach { [weak socket] data in socket?.send(data) ?? false }
         socket.onSocketClosed = { [weak self] in self?.publishedState.singFeed.detach(id) }

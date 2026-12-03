@@ -95,6 +95,10 @@ final class EmbeddedMusicWorkspaceController {
         tearDown()
     }
 
+    func openTheatre() {
+        model?.service?.openTheatre()
+    }
+
     func retry() {
         automaticRecoveries = 0
         tearDown()
@@ -174,6 +178,8 @@ final class EmbeddedMusicWorkspaceController {
                         "window.__CADENZA_HOST_EMBED__ = \(sessionText); document.documentElement.classList.add('host-embedded');",
                     injectionTime: .atDocumentStart,
                     forMainFrameOnly: true))
+            configuration.userContentController.add(
+                EmbeddedMusicTheatreBridge(controller: self), name: EmbeddedMusicTheatreBridge.messageName)
             let webView = WKWebView(frame: .zero, configuration: configuration)
             webView.underPageBackgroundColor = .clear
             webView.setValue(false, forKey: "drawsBackground")

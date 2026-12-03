@@ -23,7 +23,6 @@ import { useHostStore } from '~/stores/host';
 import { useLibraryStore } from '~/stores/library';
 import { usePreferencesStore } from '~/stores/preferences';
 import { useUiStore } from '~/stores/ui';
-import EmbeddedLyricsView from '~/components/views/EmbeddedLyricsView.vue';
 import AppIcon from '~/components/common/AppIcon.vue';
 import type { EmbeddedHostSession } from '~/lib/host/embeddedSession';
 
@@ -33,27 +32,15 @@ const host = useHostStore();
 const ui = useUiStore();
 const embeddedMode = computed(() => props.embeddedSession !== null);
 
-const embeddedTab = ref<'now-playing' | 'lyrics' | 'up-next' | 'search'>(
-  'now-playing',
-);
-
-const lyricsAvailable = computed(
-  () => host.current !== null && (host.lyricsLoading || host.lyricsStatus > 0),
-);
+const embeddedTab = ref<'now-playing' | 'up-next' | 'search'>('now-playing');
 
 watch(
   () => ui.view,
   (view) => {
     if (view === 'up-next' || view === 'search') embeddedTab.value = view;
-    else if (view === 'now-playing' && embeddedTab.value !== 'lyrics')
-      embeddedTab.value = 'now-playing';
+    else if (view === 'now-playing') embeddedTab.value = 'now-playing';
   },
 );
-
-watch(lyricsAvailable, (available) => {
-  if (!available && embeddedTab.value === 'lyrics')
-    embeddedTab.value = 'now-playing';
-});
 
 // Creating the store applies the saved theme at startup, not only when Settings opens.
 const preferences = usePreferencesStore();
@@ -187,17 +174,8 @@ onUnmounted(() => {
   if (embeddedMode.value) host.stopEmbedded();
 });
 
-function selectEmbeddedTab(
-  tab: 'now-playing' | 'lyrics' | 'up-next' | 'search',
-) {
+function selectEmbeddedTab(tab: 'now-playing' | 'up-next' | 'search') {
   embeddedTab.value = tab;
-
-  if (tab === 'lyrics') {
-    ui.revealLyrics();
-
-    return;
-  }
-
   ui.setImmersive(false);
   ui.showView(tab);
 }
@@ -222,17 +200,6 @@ function selectEmbeddedTab(
       >
         <AppIcon class="tab-icon" name="now" />
         <span>Now Playing</span>
-      </button>
-      <button
-        v-if="lyricsAvailable"
-        class="embedded-tab"
-        :class="{ active: embeddedTab === 'lyrics' }"
-        type="button"
-        :aria-current="embeddedTab === 'lyrics' ? 'page' : undefined"
-        @click="selectEmbeddedTab('lyrics')"
-      >
-        <AppIcon class="tab-icon" name="lyrics" />
-        <span>Lyrics</span>
       </button>
       <button
         class="embedded-tab"
@@ -288,9 +255,6 @@ function selectEmbeddedTab(
           v-if="ui.browseTarget !== null"
           :key="browseKey(ui.browseTarget.request)"
           :target="ui.browseTarget"
-        />
-        <EmbeddedLyricsView
-          v-else-if="embeddedMode && embeddedTab === 'lyrics'"
         />
         <NowPlayingView
           v-else-if="ui.view === 'now-playing'"

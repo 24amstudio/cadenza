@@ -111,6 +111,7 @@ extension HostService {
         }
         if !configuration.lyricsProviderEnabled { welcome.capabilities.removeAll { $0 == "lyrics.lrclib" } }
         welcome.capabilities.append("artwork.progressive")
+        if sing.capabilityAvailable { welcome.capabilities.append("sing.mode") }
         if !HostBuild.updatesEnabled { welcome.capabilities.removeAll { $0 == "updates.signed" } }
         welcome.hostVersion = HostBuild.version
         welcome.hostBuild = HostBuild.build

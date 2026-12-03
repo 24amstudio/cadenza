@@ -31,6 +31,7 @@ struct CadenzaSingBenchmark {
         let loadStarted = CFAbsoluteTimeGetCurrent()
         let model = MelRoFormer(config: .kimVocal2)
         try WeightLoader.loadWeights(into: model, from: weightsURL)
+        model.useComputeDType(.float16)
         let loadMs = (CFAbsoluteTimeGetCurrent() - loadStarted) * 1_000
 
         let frames = Int(44_100 * durationSeconds)

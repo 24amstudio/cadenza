@@ -35,10 +35,13 @@ struct EmbeddedWorkspaceTests {
         #expect(!access.accepts(token))
     }
 
-    @Test func workspaceMessagesCannotControlSingMode() {
-        #expect(EmbeddedWorkspaceAccess.allowsMessage(type: "command", actionKind: "playback.pause"))
-        #expect(!EmbeddedWorkspaceAccess.allowsMessage(type: "command", actionKind: "sing.enable"))
-        #expect(!EmbeddedWorkspaceAccess.allowsMessage(type: "remote.configure", actionKind: nil))
+    @Test func workspaceCommandsReachSingMode() {
+        #expect(EmbeddedWorkspaceAccess.allowsMessage(type: "command"))
+        #expect(!EmbeddedWorkspaceAccess.allowsMessage(type: "remote.configure"))
+    }
+
+    @Test func workspaceCanReportItsOwnLogsWithoutBeingRejected() {
+        #expect(EmbeddedWorkspaceAccess.allowsMessage(type: "log.report"))
     }
 
     @Test func loopbackHostOriginGetsTheEmbeddedRouteOnly() {

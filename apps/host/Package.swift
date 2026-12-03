@@ -15,10 +15,7 @@ let package = Package(
             url: "https://github.com/ml-explore/mlx-swift.git",
             exact: "0.33.0"
         ),
-        .package(
-            url: "https://github.com/xocialize/mel-roformer-mlx-swift.git",
-            from: "0.1.2"
-        ),
+        .package(path: "vendor/mel-roformer-mlx-swift"),
     ],
     targets: [
         .systemLibrary(name: "CSQLite", path: "Sources/CSQLite"),
@@ -34,6 +31,7 @@ let package = Package(
             exclude: [
                 "Sources/CSQLite", "Sources/CadenzaSecurity", "Sources/CadenzaUpdater",
                 "Sources/CadenzaWatchdog", "Sources/CadenzaRelease", "Tests", "tools", "Scripts", "README.md",
+                "vendor",
             ],
             sources: ["Sources/CadenzaHost"],
             resources: [.copy("storage"), .copy("Resources")]

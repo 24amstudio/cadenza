@@ -17,9 +17,7 @@ final class MLXSingSeparator: SingStreamingSeparator, SingInferenceTimingSource,
     var modelRevision: String { "\(Self.modelRepository)@\(Self.modelCommit)" }
 
     private let windowFrames = 44_100
-    // Non-overlapping windows: each window only has to finish within its own duration.
-    // Overlap processed every second of audio twice, which the live budget cannot absorb.
-    private let stepFrames = 44_100
+    private let contextFrames = 2_205
     private let delayLock = NSLock()
     private let inferenceTimingHandlerLock = NSLock()
     // Smoothed time to process one streaming window. Written on the DSP queue and read on the MainActor.
@@ -27,13 +25,11 @@ final class MLXSingSeparator: SingStreamingSeparator, SingInferenceTimingSource,
     private var model: MelRoFormer?
     private var left: [Float] = []
     private var right: [Float] = []
-    private var overlapLeft: [Float] = []
-    private var overlapRight: [Float] = []
+    private var historyFrames = 0
     private var streamFormat: AVAudioFormat?
     private var streamSingFormat: SingAudioFormat?
     private var nextOutputSamplePosition: Int64?
     private var expectedInputSamplePosition: Int64?
-    private var measuredPrimeLatencyMs: Int64?
     private var inferenceTimingHandlerValue: (@Sendable (Double) -> Void)?
 
     var inferenceTimingHandler: (@Sendable (Double) -> Void)? {
@@ -66,11 +62,9 @@ final class MLXSingSeparator: SingStreamingSeparator, SingInferenceTimingSource,
                     "The local Mel-RoFormer model could not be loaded: \(error.localizedDescription)")
             }
         }
-        if measuredPrimeLatencyMs == nil {
-            measuredPrimeLatencyMs = try measurePrimeLatency()
-        }
+        let latency = try measurePrimeLatency()
         resetStream()
-        return measuredPrimeLatencyMs ?? 0
+        return latency
     }
 
     /// Loads only the model the Sing model manager installed and verified. Preparing Sing never downloads.
@@ -107,11 +101,13 @@ final class MLXSingSeparator: SingStreamingSeparator, SingInferenceTimingSource,
         }
         let loaded = MelRoFormer(config: .kimVocal2)
         try WeightLoader.loadWeights(into: loaded, from: weightsURL)
+        loaded.useComputeDType(.float16)
         return loaded
     }
 
     private func measurePrimeLatency() throws -> Int64 {
-        let channel = [Float](repeating: 0, count: windowFrames)
+        let channel = [Float](repeating: 0, count: windowFrames + 2 * contextFrames)
+        _ = try infer(left: channel, right: channel)
         let measurement = try SingInferenceTelemetry.measure { try infer(left: channel, right: channel) }
         return Int64(max(1, measurement.durationMs.rounded()))
     }
@@ -199,76 +195,66 @@ final class MLXSingSeparator: SingStreamingSeparator, SingInferenceTimingSource,
 
         var result: [SingAudioBuffer] = []
         let sourceWindow = sourceWindowFrames(sampleRate: input.format.sampleRate)
-        let sourceStep = sourceStepFrames(sampleRate: input.format.sampleRate)
-        while left.count >= sourceWindow {
-            let sourceLeft = Array(left.prefix(sourceWindow))
-            let sourceRight = Array(right.prefix(sourceWindow))
-            let vocals = try infer(
-                left: resample(sourceLeft, to: windowFrames),
-                right: resample(sourceRight, to: windowFrames))
-            let sourceVocalsLeft = resample(vocals.left, to: sourceWindow)
-            let sourceVocalsRight = resample(vocals.right, to: sourceWindow)
-            let outputLeft = blend(sourceVocalsLeft, overlap: overlapLeft, count: sourceStep)
-            let outputRight = blend(sourceVocalsRight, overlap: overlapRight, count: sourceStep)
+        let sourceContext = sourceContextFrames(sampleRate: input.format.sampleRate)
+        while left.count - historyFrames >= sourceWindow + sourceContext {
             result.append(
-                try makeBuffer(
-                    left: outputLeft,
-                    right: outputRight,
-                    format: input.samples.format,
-                    singFormat: input.format,
-                    samplePosition: nextOutputSamplePosition))
-            nextOutputSamplePosition = (nextOutputSamplePosition ?? samplePosition) + Int64(sourceStep)
-            overlapLeft = Array(sourceVocalsLeft.dropFirst(sourceStep))
-            overlapRight = Array(sourceVocalsRight.dropFirst(sourceStep))
-            left.removeFirst(sourceStep)
-            right.removeFirst(sourceStep)
+                try separateNextWindow(
+                    frameCount: sourceWindow, sourceWindow: sourceWindow, sourceContext: sourceContext,
+                    format: input.samples.format, singFormat: input.format))
         }
         return result
     }
 
     func finishStreaming() throws -> [SingAudioBuffer] {
-        guard let model, !left.isEmpty, let format = streamFormat, let singFormat = streamSingFormat else {
+        guard model != nil, left.count > historyFrames, let format = streamFormat, let singFormat = streamSingFormat
+        else {
             resetStream()
             return []
         }
-        let residualCount = left.count
         let sourceWindow = sourceWindowFrames(sampleRate: singFormat.sampleRate)
-        let sourceStep = sourceStepFrames(sampleRate: singFormat.sampleRate)
-        let paddedLeft = left + Array(repeating: 0, count: max(0, sourceWindow - residualCount))
-        let paddedRight = right + Array(repeating: 0, count: max(0, sourceWindow - residualCount))
+        let sourceContext = sourceContextFrames(sampleRate: singFormat.sampleRate)
         var output: [SingAudioBuffer] = []
-        let vocals = try infer(
-            model: model, left: resample(paddedLeft, to: windowFrames),
-            right: resample(paddedRight, to: windowFrames))
-        let sourceVocalsLeft = resample(vocals.left, to: sourceWindow)
-        let sourceVocalsRight = resample(vocals.right, to: sourceWindow)
-        let firstCount = min(sourceStep, residualCount)
-        let firstLeft = (0..<firstCount).map { index in
-            overlapLeft.isEmpty ? sourceVocalsLeft[index] : (overlapLeft[index] + sourceVocalsLeft[index]) * 0.5
+        while left.count > historyFrames {
+            output.append(
+                try separateNextWindow(
+                    frameCount: min(sourceWindow, left.count - historyFrames), sourceWindow: sourceWindow,
+                    sourceContext: sourceContext, format: format, singFormat: singFormat))
         }
-        let firstRight = (0..<firstCount).map { index in
-            overlapRight.isEmpty ? sourceVocalsRight[index] : (overlapRight[index] + sourceVocalsRight[index]) * 0.5
-        }
-        let remainingLeft = Array(sourceVocalsLeft[firstCount..<residualCount])
-        let remainingRight = Array(sourceVocalsRight[firstCount..<residualCount])
-        let finalLeft = firstLeft + remainingLeft
-        let finalRight = firstRight + remainingRight
-        output.append(
-            try makeBuffer(
-                left: finalLeft,
-                right: finalRight,
-                format: format,
-                singFormat: singFormat,
-                samplePosition: nextOutputSamplePosition))
         resetStream()
         return output
     }
 
-    /// A one-second window plus the time to process it. Output lags the Music timeline by this amount.
+    private func separateNextWindow(
+        frameCount: Int, sourceWindow: Int, sourceContext: Int, format: AVAudioFormat, singFormat: SingAudioFormat
+    ) throws -> SingAudioBuffer {
+        let slotCount = historyFrames + sourceWindow + sourceContext
+        let padding = [Float](repeating: 0, count: max(0, slotCount - left.count))
+        let modelCount = max(2, Int((Double(slotCount) * 44_100 / singFormat.sampleRate).rounded()))
+        let vocals = try infer(
+            left: resample(Array(left.prefix(slotCount)) + padding, to: modelCount),
+            right: resample(Array(right.prefix(slotCount)) + padding, to: modelCount))
+        let vocalsLeft = resample(vocals.left, to: slotCount)
+        let vocalsRight = resample(vocals.right, to: slotCount)
+        let bodyEnd = historyFrames + frameCount
+        let body = historyFrames..<bodyEnd
+        let buffer = try makeBuffer(
+            left: Array(vocalsLeft[body]), right: Array(vocalsRight[body]), format: format, singFormat: singFormat,
+            samplePosition: nextOutputSamplePosition)
+        nextOutputSamplePosition = nextOutputSamplePosition.map { $0 + Int64(frameCount) }
+        let kept = min(sourceContext, bodyEnd)
+        left.removeFirst(bodyEnd - kept)
+        right.removeFirst(bodyEnd - kept)
+        historyFrames = kept
+        return buffer
+    }
+
+    /// A one-second window, its right-hand context, and the time to process them. Output lags the Music timeline
+    /// by this amount.
     var playbackDelayMs: Int64 {
         delayLock.lock()
         defer { delayLock.unlock() }
-        return 1_000 + Int64((smoothedWindowMs ?? 1_000).rounded())
+        let contextMs = Int64((Double(contextFrames) * 1_000 / 44_100).rounded())
+        return 1_000 + contextMs + Int64((smoothedWindowMs ?? 1_000).rounded())
     }
 
     func discardStreamingState() {
@@ -307,17 +293,12 @@ final class MLXSingSeparator: SingStreamingSeparator, SingInferenceTimingSource,
         return measurement.value
     }
 
-    private func blend(_ vocals: [Float], overlap: [Float], count: Int) -> [Float] {
-        guard !overlap.isEmpty else { return Array(vocals.prefix(count)) }
-        return (0..<count).map { index in (overlap[index] + vocals[index]) * 0.5 }
-    }
-
     private func sourceWindowFrames(sampleRate: Double) -> Int {
         max(2, Int((Double(windowFrames) * sampleRate / 44_100).rounded()))
     }
 
-    private func sourceStepFrames(sampleRate: Double) -> Int {
-        max(1, Int((Double(stepFrames) * sampleRate / 44_100).rounded()))
+    private func sourceContextFrames(sampleRate: Double) -> Int {
+        max(1, Int((Double(contextFrames) * sampleRate / 44_100).rounded()))
     }
 
     private func resample(_ values: [Float], to count: Int) -> [Float] {
@@ -363,8 +344,7 @@ final class MLXSingSeparator: SingStreamingSeparator, SingInferenceTimingSource,
     private func resetStream() {
         left.removeAll(keepingCapacity: true)
         right.removeAll(keepingCapacity: true)
-        overlapLeft.removeAll(keepingCapacity: true)
-        overlapRight.removeAll(keepingCapacity: true)
+        historyFrames = 0
         streamFormat = nil
         streamSingFormat = nil
         nextOutputSamplePosition = nil

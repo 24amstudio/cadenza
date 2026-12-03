@@ -24,24 +24,6 @@ struct SingPageTests {
             userOffsetMs: userOffsetMs)
     }
 
-    @Test func theSingWindowIsWantedOnlyForTheHostOutputWhileASongPlaysUnlessTheSongWasClosed() {
-        #expect(
-            SingPageVisibility.shouldShow(
-                target: .hostDisplay, currentOccurrenceId: "a", dismissedOccurrenceId: nil))
-        #expect(
-            !SingPageVisibility.shouldShow(
-                target: .castTransmitter, currentOccurrenceId: "a", dismissedOccurrenceId: nil))
-        #expect(
-            !SingPageVisibility.shouldShow(
-                target: .hostDisplay, currentOccurrenceId: nil, dismissedOccurrenceId: nil))
-        #expect(
-            !SingPageVisibility.shouldShow(
-                target: .hostDisplay, currentOccurrenceId: "a", dismissedOccurrenceId: "a"))
-        #expect(
-            SingPageVisibility.shouldShow(
-                target: .hostDisplay, currentOccurrenceId: "b", dismissedOccurrenceId: "a"))
-    }
-
     @Test func theLyricClockSubtractsTheLipSyncAndTheSavedNudge() {
         let current = CurrentPlayback(
             occurrenceId: "a", requesterName: "Remote", song: Song(source: "catalog", id: "1", title: "T", artist: "A"),

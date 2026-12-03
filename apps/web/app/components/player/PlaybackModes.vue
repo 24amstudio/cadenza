@@ -4,7 +4,7 @@ import type { ControlKey } from '~/lib/host/controlQueue';
 import { repeatLabel } from '~/lib/playbackModes';
 import type { RepeatMode } from '~/lib/protocol/types';
 
-// Shuffle is on or off. Repeat steps through off, all, then one, and each step has its own icon and label.
+// Repeat steps through off, all, then one, and each step has its own icon and label. Shuffle is on or off.
 defineProps<{
   shuffle: boolean;
   repeat: RepeatMode;
@@ -20,6 +20,17 @@ const emit = defineEmits<{ shuffle: []; repeat: [] }>();
   <div class="modes" :class="{ compact }">
     <button
       class="mode-button"
+      :class="{ active: repeat !== 'off', pending: pending.has('repeat') }"
+      type="button"
+      :aria-label="repeatLabel(repeat)"
+      :aria-busy="pending.has('repeat')"
+      :disabled="disabled"
+      @click="emit('repeat')"
+    >
+      <AppIcon :name="repeat === 'one' ? 'repeat-one' : 'repeat'" />
+    </button>
+    <button
+      class="mode-button"
       :class="{ active: shuffle, pending: pending.has('shuffle') }"
       type="button"
       :aria-label="shuffle ? 'Shuffle on' : 'Shuffle off'"
@@ -29,17 +40,6 @@ const emit = defineEmits<{ shuffle: []; repeat: [] }>();
       @click="emit('shuffle')"
     >
       <AppIcon name="shuffle" />
-    </button>
-    <button
-      class="mode-button"
-      :class="{ active: repeat !== 'off', pending: pending.has('repeat') }"
-      type="button"
-      :aria-label="repeatLabel(repeat)"
-      :aria-busy="pending.has('repeat')"
-      :disabled="disabled"
-      @click="emit('repeat')"
-    >
-      <AppIcon :name="repeat === 'one' ? 'repeat-one' : 'repeat'" />
     </button>
   </div>
 </template>

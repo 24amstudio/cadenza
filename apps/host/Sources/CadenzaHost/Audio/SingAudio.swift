@@ -295,7 +295,9 @@ final class SingCoordinator {
     /// Default backends follow the installed model, so a verified download takes effect without a restart.
     private func selectSeparator() {
         guard dynamicBackend else { return }
-        separator = SingSeparatorFactory.defaultBackend(modelInstalled: modelInstalled())
+        let selected = SingSeparatorFactory.defaultBackend(modelInstalled: modelInstalled())
+        guard selected.backend != separator.backend else { return }
+        separator = selected
     }
 
     /// Throws a clean `sing_model_not_installed` error when the selected backend needs a model that is missing.

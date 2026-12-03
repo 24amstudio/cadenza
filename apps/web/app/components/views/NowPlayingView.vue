@@ -13,6 +13,8 @@ import TransportControls from '~/components/player/TransportControls.vue';
 import VolumeSlider from '~/components/player/VolumeSlider.vue';
 import AutoPlayRow from '~/components/queue/AutoPlayRow.vue';
 import QueueRow from '~/components/queue/QueueRow.vue';
+import SingModeControl from '~/components/sing/SingModeControl.vue';
+import { openTheatre } from '~/lib/host/embeddedSession';
 import { IdleTimer } from '~/lib/idleTimer';
 import { qualityLabel } from '~/lib/playback';
 import { useHostStore } from '~/stores/host';
@@ -36,6 +38,17 @@ const quality = computed(() =>
   host.current === null ? null : qualityLabel(host.quality),
 );
 
+// On the Host's Mac the lyrics controls open Theatre mode. A Remote shows the lyrics in place.
+function showLyricsOrTheatre(): void {
+  if (host.embeddedMode) openTheatre();
+  else ui.revealLyrics();
+}
+
+function expandLyrics(): void {
+  if (host.embeddedMode) openTheatre();
+  else ui.setImmersive(true);
+}
+
 const hasLyrics = computed(
   () => host.current !== null && host.lyricsStatus > 0,
 );
@@ -46,7 +59,7 @@ const showLyrics = computed(
 );
 
 // A playing song with lyrics shows only its lyrics after 10 s without interaction. Any touch, pointer, or key brings the
-// controls back. Paused songs and songs without lyrics keep their controls.
+// controls back. Paused songs, songs without lyrics, and the Host's Music workspace keep their controls.
 const lyricsOnly = ref(false);
 
 const idle = new IdleTimer({
@@ -62,7 +75,7 @@ const idle = new IdleTimer({
 });
 
 watch(
-  () => host.isPlaying && hasLyrics.value,
+  () => host.isPlaying && hasLyrics.value && !host.embeddedMode,
   (enabled) => idle.setEnabled(enabled),
   { immediate: true },
 );
@@ -161,17 +174,17 @@ const ambientStyle = computed(() => {
         />
 
         <div class="transport-row">
-          <span class="transport-slot">
-            <button
-              v-if="hasLyrics && !immersive"
-              class="lyrics-button"
-              type="button"
-              aria-label="Show lyrics"
-              @click="ui.revealLyrics()"
-            >
-              <AppIcon name="lyrics" />
-            </button>
-          </span>
+          <div class="transport-side start">
+            <PlaybackModes
+              v-if="host.supportsModes"
+              :shuffle="host.shuffleEnabled"
+              :repeat="host.repeatMode"
+              :pending="host.pendingControls"
+              :disabled="!host.connected"
+              @shuffle="host.toggleShuffle"
+              @repeat="host.cycleRepeat"
+            />
+          </div>
           <TransportControls
             :is-playing="host.isPlaying"
             :disabled="!host.canControl"
@@ -180,9 +193,24 @@ const ambientStyle = computed(() => {
             @toggle="host.togglePlayback"
             @next="host.skipNext"
           />
-          <span class="transport-slot">
+          <div class="transport-side end">
             <FavoriteToggle v-if="song" :song="song" />
-          </span>
+            <button
+              v-if="
+                host.embeddedMode
+                  ? host.current !== null
+                  : hasLyrics && !immersive
+              "
+              class="lyrics-button"
+              type="button"
+              :aria-label="
+                host.embeddedMode ? 'Open Theatre mode' : 'Show lyrics'
+              "
+              @click="showLyricsOrTheatre"
+            >
+              <AppIcon :name="host.embeddedMode ? 'theatre' : 'lyrics'" />
+            </button>
+          </div>
         </div>
 
         <div class="volume-row">
@@ -195,15 +223,7 @@ const ambientStyle = computed(() => {
             @change="host.setVolume"
             @toggle-mute="host.toggleMute"
           />
-          <PlaybackModes
-            v-if="host.supportsModes"
-            :shuffle="host.shuffleEnabled"
-            :repeat="host.repeatMode"
-            :pending="host.pendingControls"
-            :disabled="!host.connected"
-            @shuffle="host.toggleShuffle"
-            @repeat="host.cycleRepeat"
-          />
+          <SingModeControl />
         </div>
 
         <p class="requester">Requested by {{ host.current?.requesterName }}</p>
@@ -214,7 +234,7 @@ const ambientStyle = computed(() => {
       v-if="showLyrics"
       ref="lyricsPanel"
       :immersive="immersive || lyricsOnly"
-      @expand="ui.setImmersive(true)"
+      @expand="expandLyrics"
     />
 
     <div v-if="immersive" class="immersive-tools">
@@ -291,7 +311,7 @@ const ambientStyle = computed(() => {
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(240px, min(440px, 50%)) minmax(0, 1fr);
+  grid-template-columns: minmax(240px, min(400px, 50%)) minmax(0, 1fr);
   align-items: start;
   gap: clamp(28px, 5vw, 64px);
 }
@@ -345,20 +365,22 @@ h1 {
   justify-content: center;
 }
 
+/* Both sides share the free width equally, so the transport stays centred whatever the sides hold. */
 .transport-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: center;
   gap: 18px;
 }
 
-/* Both sides of the transport get the same slot, so the controls stay centred whether or not lyrics are shown. */
-.transport-slot {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
+.transport-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.transport-side.start {
+  justify-content: flex-end;
 }
 
 .lyrics-button,
@@ -466,9 +488,29 @@ h2 {
   .titles {
     justify-items: center;
   }
+}
 
+/* Five transport controls plus the mode and lyrics buttons only fit a phone when each part gives up a little space. */
+@media (max-width: 480px) {
   .transport-row {
-    justify-content: center;
+    gap: 4px;
+  }
+
+  .transport-side {
+    gap: 2px;
+  }
+
+  .now-playing :deep(.transport) {
+    gap: 6px;
+  }
+
+  .now-playing :deep(.modes) {
+    gap: 2px;
+  }
+
+  .now-playing :deep(.mode-button) {
+    width: 36px;
+    height: 36px;
   }
 }
 
@@ -704,19 +746,19 @@ h2 {
   }
 
   .now-playing.immersive :deep(.transport) {
-    gap: 26px;
+    gap: 12px;
   }
 
   .now-playing.immersive :deep(.transport-button) {
-    width: 56px;
-    height: 56px;
-    font-size: 30px;
+    width: 48px;
+    height: 48px;
+    font-size: 26px;
   }
 
   .now-playing.immersive :deep(.play-button) {
-    width: 76px;
-    height: 76px;
-    font-size: 32px;
+    width: 64px;
+    height: 64px;
+    font-size: 28px;
   }
 
   .now-playing.immersive.without-lyrics {

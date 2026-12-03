@@ -504,11 +504,9 @@ defineExpose({ followCurrentLine });
       (var(--lyric-far-opacity) - var(--lyric-near-opacity)) *
       var(--lyric-far-step)
   );
-  filter: blur(
-    calc(
-      var(--lyric-near-blur) * var(--lyric-near-step) +
-        (var(--lyric-far-blur) - var(--lyric-near-blur)) * var(--lyric-far-step)
-    )
+  --lyric-blur: calc(
+    var(--lyric-near-blur) * var(--lyric-near-step) +
+      (var(--lyric-far-blur) - var(--lyric-near-blur)) * var(--lyric-far-step)
   );
   transform: scale(
     calc(
@@ -519,6 +517,23 @@ defineExpose({ followCurrentLine });
         var(--lyric-far-step)
     )
   );
+}
+
+.lyrics.timed .line-text,
+.lyrics.timed .translation {
+  width: fit-content;
+  max-width: 100%;
+  filter: blur(var(--lyric-blur));
+}
+
+.lyrics.timed .line.align-end .line-text,
+.lyrics.timed .line.align-end .translation {
+  margin-left: auto;
+}
+
+.lyrics.timed .line.align-center .line-text,
+.lyrics.timed .line.align-center .translation {
+  margin-inline: auto;
 }
 
 /* Reduced effects keep the opacity recede and drop the scale, which is the only transform on a line. */
